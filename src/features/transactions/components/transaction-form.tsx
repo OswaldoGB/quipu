@@ -39,12 +39,14 @@ type Options = {
 
 export function TransactionForm({
   transaction,
+  initialAccountId,
   options,
   quick = false,
   rememberDefaults = false,
   onSuccess,
 }: {
   transaction?: Transaction;
+  initialAccountId?: string;
   options: Options;
   quick?: boolean;
   rememberDefaults?: boolean;
@@ -94,23 +96,36 @@ export function TransactionForm({
   useEffect(() => {
     if (!transferring) return;
     let active = true;
-    loadTransferBalances().then((result) => {
-      if (active) {
-        setBalances(result);
-        setBalancesError(false);
-      }
-    }).catch(() => {
-      if (active) setBalancesError(true);
-    });
-    return () => { active = false; };
+    loadTransferBalances()
+      .then((result) => {
+        if (active) {
+          setBalances(result);
+          setBalancesError(false);
+        }
+      })
+      .catch(() => {
+        if (active) setBalancesError(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [transferring]);
-  const [accountId, setAccountId] = useState(transaction?.account_id ?? "");
+  const [accountId, setAccountId] = useState(
+    transaction?.account_id ?? initialAccountId ?? "",
+  );
   const [destinationId, setDestinationId] = useState(
     transaction?.destination_account_id ?? "",
   );
   const [categoryId, setCategoryId] = useState(transaction?.category_id ?? "");
   const [methodId, setMethodId] = useState(
-    transaction?.payment_method_id ?? "",
+    () =>
+      transaction?.payment_method_id ??
+      (initialAccountId
+        ? (methodForAccount(
+            options.accounts.find((a) => a.id === initialAccountId),
+            options.methods,
+          ) ?? "")
+        : ""),
   );
   const restoredDefaults = useRef(false);
   const error = (field: string) => state?.fieldErrors?.[field]?.[0];
@@ -123,14 +138,22 @@ export function TransactionForm({
       item.id === transaction?.destination_account_id,
   );
   function transferBalance(account: (typeof accounts)[number]) {
-    return transferring && ["checking", "savings", "cash"].includes(account.type ?? "")
-      ? balances?.[account.id] : undefined;
+    return transferring &&
+      ["checking", "savings", "cash"].includes(account.type ?? "")
+      ? balances?.[account.id]
+      : undefined;
   }
   const source = accounts.find((account) => account.id === accountId);
   const sourceBalance = source ? transferBalance(source) : undefined;
   function accountOption(account: (typeof accounts)[number]) {
     const balance = transferBalance(account);
-    return { value: account.id, label: balance === undefined ? account.name : `${account.name} · ${formatUSD(balance)}` };
+    return {
+      value: account.id,
+      label:
+        balance === undefined
+          ? account.name
+          : `${account.name} · ${formatUSD(balance)}`,
+    };
   }
 
   const categories = options.categories.filter(
@@ -199,184 +222,224 @@ export function TransactionForm({
           /* Browser storage may be unavailable. */
         }
       }}
-      className="grid gap-4"
+      className="grid min-w-0 grid-cols-1 gap-3"
       noValidate
     >
       {transaction && <input type="hidden" name="id" value={transaction.id} />}
-      <div className="grid gap-1">
-        <label htmlFor="transaction-amount" className="text-sm font-medium">
-          Monto (USD)
-        </label>
-        <MoneyInput
-          ref={amountRef}
-          id="transaction-amount"
-          name="amount"
-          type="number"
-          inputMode="decimal"
-          min="0.01"
-          step="0.01"
-          required
-          defaultValue={transaction?.amount ?? ""}
-          className={`${field} text-xl font-semibold tabular-nums`}
-        />
-        {error("amount") && (
-          <p className="text-destructive text-xs">{error("amount")}</p>
-        )}
-      </div>
-      <div className="grid gap-1">
-        <label htmlFor="transaction-type" className="text-sm font-medium">
-          Tipo
-        </label>
-        <FormSelect
-          id="transaction-type"
-          name="type"
-          value={type}
-          onValueChange={(value) => {
-            setType(value as typeof type);
-            setCategoryId("");
-          }}
-          placeholder="Seleccionar tipo"
-          options={[
-            { value: "expense", label: "Gasto" },
-            { value: "income", label: "Ingreso" },
-            { value: "transfer", label: "Transferencia" },
-          ]}
-        />
-      </div>
-      <div className="grid gap-1">
-        <label htmlFor="transaction-date" className="text-sm font-medium">
-          Fecha
-        </label>
-        <input
-          id="transaction-date"
-          name="date"
-          type="date"
-          required
-          defaultValue={transaction?.date ?? options.today}
-          className={field}
-        />
-        {error("date") && (
-          <p className="text-destructive text-xs">{error("date")}</p>
-        )}
-      </div>
-      <div className="grid gap-1">
-        <label htmlFor="transaction-account" className="text-sm font-medium">
-          {type === "transfer" ? "Cuenta origen" : "Cuenta"}
-        </label>
-        <FormSelect
-          id="transaction-account"
-          name="account_id"
-          value={accountId}
-          onValueChange={(value) => {
-            setAccountId(value);
-            if (value === destinationId) setDestinationId("");
-            // Tarjeta → "Tarjeta de crédito", banco → "Transferencia"… (se puede cambiar).
-            const method = methodForAccount(
-              accounts.find((item) => item.id === value),
-              options.methods,
-            );
-            if (method) setMethodId(method);
-          }}
-          placeholder="Seleccionar cuenta"
-          options={accounts.map(accountOption)}
-        />
-        {transferring && (
-          <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs" aria-live="polite">
-            {sourceBalance !== undefined
-              ? <span>Saldo actual de origen: <strong className="text-foreground tabular-nums">{formatUSD(sourceBalance)}</strong></span>
-              : balancesError ? <span>No se pudieron consultar los saldos.</span>
-                : !balances ? <span>Consultando saldos…</span> : null}
-            {!transaction && sourceBalance !== undefined && sourceBalance > 0 && (
-              <button type="button" className="text-primary rounded-md border px-2 py-1 font-medium hover:bg-muted"
-                onClick={() => { if (amountRef.current) amountRef.current.value = sourceBalance.toFixed(2); }}>
-                Usar saldo completo
-              </button>
-            )}
-          </div>
-        )}
-        {error("account_id") && (
-          <p className="text-destructive text-xs">{error("account_id")}</p>
-        )}
-      </div>
-      {type === "transfer" ? (
+      <div
+        className={
+          quick
+            ? "grid gap-3"
+            : "grid grid-cols-2 items-start gap-3 sm:grid-cols-3 [&>div]:min-w-0"
+        }
+      >
         <div className="grid gap-1">
-          <label
-            htmlFor="transaction-destination"
-            className="text-sm font-medium"
-          >
-            Cuenta destino
+          <label htmlFor="transaction-amount" className="text-sm font-medium">
+            Monto (USD)
           </label>
-          <FormSelect
-            id="transaction-destination"
-            name="destination_account_id"
-            value={destinationId}
-            onValueChange={setDestinationId}
-            placeholder="Seleccionar cuenta"
-            options={accounts
-              .filter((item) => item.id !== accountId)
-              .map(accountOption)}
+          <MoneyInput
+            ref={amountRef}
+            id="transaction-amount"
+            name="amount"
+            type="number"
+            inputMode="decimal"
+            min="0.01"
+            step="0.01"
+            required
+            defaultValue={transaction?.amount ?? ""}
+            className={`${field} text-xl font-semibold tabular-nums`}
           />
-          {error("destination_account_id") && (
-            <p className="text-destructive text-xs">
-              {error("destination_account_id")}
-            </p>
+          {error("amount") && (
+            <p className="text-destructive text-xs">{error("amount")}</p>
           )}
         </div>
-      ) : (
-        <>
-          <input type="hidden" name="destination_account_id" value="" />
+        <div className="grid gap-1">
+          <label htmlFor="transaction-type" className="text-sm font-medium">
+            Tipo
+          </label>
+          <FormSelect
+            id="transaction-type"
+            name="type"
+            value={type}
+            onValueChange={(value) => {
+              setType(value as typeof type);
+              setCategoryId("");
+            }}
+            placeholder="Seleccionar tipo"
+            options={[
+              { value: "expense", label: "Gasto" },
+              { value: "income", label: "Ingreso" },
+              { value: "transfer", label: "Transferencia" },
+            ]}
+          />
+        </div>
+        <div className="col-span-full grid min-w-0 gap-1 sm:col-span-1 [&>input]:min-w-0">
+          <label htmlFor="transaction-date" className="text-sm font-medium">
+            Fecha
+          </label>
+          <input
+            id="transaction-date"
+            name="date"
+            type="date"
+            required
+            defaultValue={transaction?.date ?? options.today}
+            className={field}
+          />
+          {error("date") && (
+            <p className="text-destructive text-xs">{error("date")}</p>
+          )}
+        </div>
+      </div>
+      <div
+        className={
+          quick
+            ? "grid gap-3"
+            : `grid items-start gap-3 [&>div]:min-w-0 ${transferring ? "sm:grid-cols-2" : "sm:grid-cols-3"}`
+        }
+      >
+        <div className="grid gap-1">
+          <label htmlFor="transaction-account" className="text-sm font-medium">
+            {type === "transfer" ? "Cuenta origen" : "Cuenta"}
+          </label>
+          <FormSelect
+            id="transaction-account"
+            name="account_id"
+            value={accountId}
+            onValueChange={(value) => {
+              setAccountId(value);
+              if (value === destinationId) setDestinationId("");
+              // Tarjeta → "Tarjeta de crédito", banco → "Transferencia"… (se puede cambiar).
+              const method = methodForAccount(
+                accounts.find((item) => item.id === value),
+                options.methods,
+              );
+              setMethodId(method ?? "");
+            }}
+            placeholder="Seleccionar cuenta"
+            options={accounts.map(accountOption)}
+          />
+          {transferring && (
+            <div
+              className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs"
+              aria-live="polite"
+            >
+              {sourceBalance !== undefined ? (
+                <span>
+                  Saldo actual de origen:{" "}
+                  <strong className="text-foreground tabular-nums">
+                    {formatUSD(sourceBalance)}
+                  </strong>
+                </span>
+              ) : balancesError ? (
+                <span>No se pudieron consultar los saldos.</span>
+              ) : !balances ? (
+                <span>Consultando saldos…</span>
+              ) : null}
+              {!transaction &&
+                sourceBalance !== undefined &&
+                sourceBalance > 0 && (
+                  <button
+                    type="button"
+                    className="text-primary hover:bg-muted rounded-md border px-2 py-1 font-medium"
+                    onClick={() => {
+                      if (amountRef.current)
+                        amountRef.current.value = sourceBalance.toFixed(2);
+                    }}
+                  >
+                    Usar saldo completo
+                  </button>
+                )}
+            </div>
+          )}
+          {error("account_id") && (
+            <p className="text-destructive text-xs">{error("account_id")}</p>
+          )}
+        </div>
+        {type === "transfer" ? (
           <div className="grid gap-1">
             <label
-              htmlFor="transaction-category"
+              htmlFor="transaction-destination"
               className="text-sm font-medium"
             >
-              Categoría
+              Cuenta destino
             </label>
             <FormSelect
-              id="transaction-category"
-              name="category_id"
-              value={categoryId}
-              onValueChange={setCategoryId}
-              placeholder="Seleccionar categoría"
-              options={categories.map((item) => ({
-                value: item.id,
-                label: item.name,
-                leading: <CategoryIcon icon={item.icon} color={item.color} />,
-              }))}
+              id="transaction-destination"
+              name="destination_account_id"
+              value={destinationId}
+              onValueChange={setDestinationId}
+              placeholder="Seleccionar cuenta"
+              options={accounts
+                .filter((item) => item.id !== accountId)
+                .map(accountOption)}
             />
-            {error("category_id") && (
-              <p className="text-destructive text-xs">{error("category_id")}</p>
-            )}
-          </div>
-          <div className="grid gap-1">
-            <label htmlFor="transaction-method" className="text-sm font-medium">
-              Método de pago
-            </label>
-            <FormSelect
-              id="transaction-method"
-              name="payment_method_id"
-              value={methodId}
-              onValueChange={setMethodId}
-              placeholder="Sin especificar"
-              options={methods.map((item) => ({
-                value: item.id,
-                label: item.name,
-              }))}
-            />
-            {error("payment_method_id") && (
+            {error("destination_account_id") && (
               <p className="text-destructive text-xs">
-                {error("payment_method_id")}
+                {error("destination_account_id")}
               </p>
             )}
           </div>
-        </>
-      )}
-      {type === "transfer" && (
-        <>
-          <input type="hidden" name="category_id" value="" />
-          <input type="hidden" name="payment_method_id" value="" />
-        </>
-      )}
+        ) : (
+          <>
+            <input type="hidden" name="destination_account_id" value="" />
+            <div className="grid gap-1">
+              <label
+                htmlFor="transaction-category"
+                className="text-sm font-medium"
+              >
+                Categoría
+              </label>
+              <FormSelect
+                id="transaction-category"
+                name="category_id"
+                value={categoryId}
+                onValueChange={setCategoryId}
+                placeholder="Seleccionar categoría"
+                options={categories.map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                  leading: <CategoryIcon icon={item.icon} color={item.color} />,
+                }))}
+              />
+              {error("category_id") && (
+                <p className="text-destructive text-xs">
+                  {error("category_id")}
+                </p>
+              )}
+            </div>
+            <div className="grid gap-1">
+              <label
+                htmlFor="transaction-method"
+                className="text-sm font-medium"
+              >
+                Método de pago
+              </label>
+              <FormSelect
+                id="transaction-method"
+                name="payment_method_id"
+                value={methodId}
+                onValueChange={setMethodId}
+                placeholder="Sin especificar"
+                options={methods.map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                }))}
+              />
+              {error("payment_method_id") && (
+                <p className="text-destructive text-xs">
+                  {error("payment_method_id")}
+                </p>
+              )}
+            </div>
+          </>
+        )}
+        {type === "transfer" && (
+          <>
+            <input type="hidden" name="category_id" value="" />
+            <input type="hidden" name="payment_method_id" value="" />
+          </>
+        )}
+      </div>
       <div className="grid gap-1">
         <label
           htmlFor="transaction-description"
@@ -396,78 +459,109 @@ export function TransactionForm({
           <p className="text-destructive text-xs">{error("description")}</p>
         )}
       </div>
-      {!quick && (
-        <label className="grid gap-1 text-sm">
-          Proyecto opcional
-          <FormSelect
-            name="project_id"
-            defaultValue={transaction?.project_id ?? ""}
-            placeholder="Sin proyecto"
-            options={options.projects
-              .filter(
-                (item) =>
-                  item.status !== "archived" ||
-                  item.id === transaction?.project_id,
-              )
-              .map((item) => ({ value: item.id, label: item.name }))}
-          />
-        </label>
-      )}
-      {quick && <input type="hidden" name="project_id" value="" />}
-      {!quick && (
-        <div className="grid gap-1">
-          <label htmlFor="transaction-notes" className="text-sm font-medium">
-            Notas
-          </label>
-          <textarea
-            id="transaction-notes"
-            name="notes"
-            rows={3}
-            defaultValue={transaction?.notes ?? ""}
-            className="border-input bg-background rounded-lg border px-3 py-2 text-sm"
-          />
+      <details
+        hidden={quick}
+        className="min-w-0 rounded-xl border"
+        onInvalidCapture={(event) => {
+          event.currentTarget.open = true;
+        }}
+      >
+        <summary className="hover:bg-muted cursor-pointer rounded-xl px-3 py-2 text-sm font-medium">
+          Más opciones
+          <span className="text-muted-foreground ml-2 text-xs font-normal">
+            {type === "expense" ? "Ítems, lugar, " : ""}proyecto, notas y
+            comprobante
+            {!transaction &&
+              type === "expense" &&
+              source?.type === "credit_card" &&
+              options.canStagePurchases &&
+              " · Compra staged"}
+          </span>
+        </summary>
+        <div className="grid grid-cols-1 gap-3 border-t p-3">
+          {!quick && (
+            <label className="grid gap-1 text-sm">
+              Proyecto opcional
+              <FormSelect
+                name="project_id"
+                defaultValue={transaction?.project_id ?? ""}
+                placeholder="Sin proyecto"
+                options={options.projects
+                  .filter(
+                    (item) =>
+                      item.status !== "archived" ||
+                      item.id === transaction?.project_id,
+                  )
+                  .map((item) => ({ value: item.id, label: item.name }))}
+              />
+            </label>
+          )}
+          {quick && <input type="hidden" name="project_id" value="" />}
+          {!quick && (
+            <div className="grid gap-1">
+              <label
+                htmlFor="transaction-notes"
+                className="text-sm font-medium"
+              >
+                Notas
+              </label>
+              <textarea
+                id="transaction-notes"
+                name="notes"
+                rows={3}
+                defaultValue={transaction?.notes ?? ""}
+                className="border-input bg-background rounded-lg border px-3 py-2 text-sm"
+              />
+            </div>
+          )}
+          {quick && <input type="hidden" name="notes" value="" />}
+          {!transaction &&
+            !quick &&
+            type === "expense" &&
+            options.canStagePurchases &&
+            options.accounts.some(
+              (account) =>
+                account.id === accountId && account.type === "credit_card",
+            ) && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="stage_purchase" />
+                Dejar esta compra staged
+              </label>
+            )}
+          {!quick && type === "expense" && (
+            <>
+              <label className="grid gap-1 text-sm font-medium">
+                Lugar de compra
+                <input
+                  name="purchase_place"
+                  maxLength={120}
+                  defaultValue={transaction?.purchase_place ?? ""}
+                  className={field}
+                />
+              </label>
+              <PurchaseItemsFields
+                initial={readPurchaseItems(transaction?.purchase_items)}
+                onUseTotal={(totalCents) => {
+                  if (!amountRef.current) return;
+                  amountRef.current.value = (totalCents / 100).toFixed(2);
+                  toast.success("El monto del movimiento se actualizó.");
+                }}
+              />
+            </>
+          )}
+          {!quick && (
+            <label className="grid gap-1 text-sm font-medium">
+              Adjuntar comprobante
+              <input
+                ref={attachment}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                className="border-input bg-background w-full rounded-lg border p-2 text-sm"
+              />
+            </label>
+          )}
         </div>
-      )}
-      {quick && <input type="hidden" name="notes" value="" />}
-      {!transaction && !quick && type === "expense" && options.canStagePurchases &&
-        options.accounts.some((account) => account.id === accountId && account.type === "credit_card") && (
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="stage_purchase" />
-            Dejar esta compra staged
-          </label>
-        )}
-      {!quick && type === "expense" && (
-        <>
-          <label className="grid gap-1 text-sm font-medium">
-            Lugar de compra
-            <input
-              name="purchase_place"
-              maxLength={120}
-              defaultValue={transaction?.purchase_place ?? ""}
-              className={field}
-            />
-          </label>
-          <PurchaseItemsFields
-            initial={readPurchaseItems(transaction?.purchase_items)}
-            onUseTotal={(totalCents) => {
-              if (!amountRef.current) return;
-              amountRef.current.value = (totalCents / 100).toFixed(2);
-              toast.success("El monto del movimiento se actualizó.");
-            }}
-          />
-        </>
-      )}
-      {!quick && (
-        <label className="grid gap-1 text-sm font-medium">
-          Adjuntar comprobante
-          <input
-            ref={attachment}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,application/pdf"
-            className="border-input bg-background w-full rounded-lg border p-2 text-sm"
-          />
-        </label>
-      )}
+      </details>
       {state?.error && (
         <p role="alert" className="text-destructive text-sm">
           {state.error}

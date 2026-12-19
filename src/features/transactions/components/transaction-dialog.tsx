@@ -19,11 +19,13 @@ type Options = Parameters<typeof TransactionForm>[0]["options"];
 export function TransactionDialog({
   options,
   transaction,
+  initialAccountId,
   defaultOpen = false,
   compact = false,
 }: {
   options: Options;
   transaction?: Transaction;
+  initialAccountId?: string;
   defaultOpen?: boolean;
   compact?: boolean;
 }) {
@@ -95,7 +97,7 @@ export function TransactionDialog({
             heading.current?.focus({ preventScroll: true });
           }
         }}
-        className="max-w-[calc(100%-1rem)] p-5 sm:max-w-xl"
+        className="max-w-[calc(100%-1rem)] p-5 sm:max-w-2xl"
       >
         <DialogHeader>
           <DialogTitle ref={heading} tabIndex={-1} className="outline-none">
@@ -108,7 +110,8 @@ export function TransactionDialog({
         <TransactionForm
           transaction={transaction}
           options={options}
-          rememberDefaults={!editing}
+          initialAccountId={initialAccountId}
+          rememberDefaults={!editing && !initialAccountId}
           onSuccess={saved}
         />
       </DialogContent>

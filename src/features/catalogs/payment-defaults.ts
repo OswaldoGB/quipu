@@ -24,7 +24,7 @@ export function methodForAccount(
   const linked = usable.find((m) => m.account_id === account.id);
   if (linked) return linked.id;
   const type = account.type ? TYPE_FOR_ACCOUNT[account.type] : undefined;
-  return (type && usable.find((m) => m.type === type)?.id) || null;
+  return (type && usable.find((m) => !m.account_id && m.type === type)?.id) || null;
 }
 
 /** Para formularios con <select> nativo: al cambiar la cuenta, fija el método en el mismo form. */

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TransactionDialog } from "@/features/transactions/components/transaction-dialog";
+import { getTransactionOptions } from "@/features/transactions/queries";
 import { archiveAccount } from "@/features/accounts/actions";
 import { AccountForm } from "@/features/accounts/components/account-form";
 import { getAccount } from "@/features/accounts/queries";
@@ -78,6 +80,9 @@ export default async function AccountPage({
     tracked,
     trackable,
   } = result;
+  const newMovement = canTransact && !account.is_archived ? (
+    <TransactionDialog options={await getTransactionOptions()} initialAccountId={account.id} />
+  ) : null;
   const card = account.type === "credit_card";
   const categoryById = new Map(
     historyCategories.map((category) => [category.id, category]),
@@ -146,6 +151,7 @@ export default async function AccountPage({
   if (card && statement)
     return (
       <CreditCardDetail
+        newMovement={newMovement}
         initialSection={section}
         account={account}
         canEdit={canEdit}
@@ -167,12 +173,15 @@ export default async function AccountPage({
     );
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
       <Link
         href="/accounts"
         className="text-muted-foreground hover:text-foreground text-sm"
       >
         ← Billetera
       </Link>
+      {newMovement}
+      </div>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">

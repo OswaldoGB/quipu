@@ -1,3 +1,4 @@
+import { CreditCard, Landmark, Banknote } from "lucide-react";
 import Form from "next/form";
 import { z } from "zod";
 import { FilterPanel } from "@/components/ui/filter-panel";
@@ -7,7 +8,10 @@ import { QuickEntry } from "@/features/transactions/components/quick-entry";
 import { TransactionDialog } from "@/features/transactions/components/transaction-dialog";
 import { BulkToolbar } from "@/features/transactions/components/bulk-toolbar";
 import { MovementPeriodPicker } from "@/features/transactions/components/movement-period-picker";
-import { MovementTypeBadge, movementLabels as label } from "@/features/transactions/components/movement-type-badge";
+import {
+  MovementTypeBadge,
+  movementLabels as label,
+} from "@/features/transactions/components/movement-type-badge";
 import { PaymentMethodBadge } from "@/features/transactions/components/payment-method-badge";
 import { CategoryIcon } from "@/features/catalogs/components/category-icon";
 import { ConfirmScheduledMovement } from "@/features/transactions/components/confirm-scheduled-movement";
@@ -37,7 +41,10 @@ export default async function TransactionsPage({
   const first = (key: string) =>
     typeof raw[key] === "string" ? (raw[key] as string) : "";
   const date = z.string().date();
-  const range = [date.safeParse(first("from")).data, date.safeParse(first("to")).data];
+  const range = [
+    date.safeParse(first("from")).data,
+    date.safeParse(first("to")).data,
+  ];
   if (range[0] && range[1] && range[0] > range[1]) range.reverse();
   const [from, to] = range;
   const filters: Filters = {
@@ -58,18 +65,17 @@ export default async function TransactionsPage({
     Number.isSafeInteger(requestedPage) && requestedPage > 0
       ? Math.min(requestedPage, 10_000)
       : 1;
-  function pageHref(next: number) {
+  function pageHref(next: number, selected = filters) {
     const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(filters)) {
+    for (const [key, value] of Object.entries(selected)) {
       if (value) params.set(key, value);
     }
     if (next > 1) params.set("page", String(next));
     return params.size ? `/transactions?${params}` : "/transactions";
   }
-  const [{ transactions, hasNextPage, patrimony }, options] = await Promise.all([
-    getTransactions(filters, page),
-    getTransactionOptions(),
-  ]);
+  const [{ transactions, hasNextPage, patrimony }, options] = await Promise.all(
+    [getTransactions(filters, page), getTransactionOptions()],
+  );
   const methods = new Map(options.methods.map((item) => [item.id, item]));
   const accounts = new Map(options.accounts.map((item) => [item.id, item]));
   const categories = new Map(options.categories.map((item) => [item.id, item]));
@@ -78,8 +84,9 @@ export default async function TransactionsPage({
   );
   const transactionsByDay = Map.groupBy(transactions, (item) => item.date);
   const patrimonyByDay = Map.groupBy(patrimony, (item) => item.booked_on);
-  const days = [...new Set([...transactionsByDay.keys(), ...patrimonyByDay.keys()])]
-    .sort((a, b) => b.localeCompare(a));
+  const days = [
+    ...new Set([...transactionsByDay.keys(), ...patrimonyByDay.keys()]),
+  ].sort((a, b) => b.localeCompare(a));
   const selectClass =
     "border-input bg-background h-10 rounded-lg border px-2 text-sm";
   return (
@@ -102,8 +109,38 @@ export default async function TransactionsPage({
       </header>
       <MovementPeriodPicker filters={filters} today={options.today} />
       <ExportButtons target="transactions" />
+      <nav
+        aria-label="Filtrar por cuenta o tarjeta"
+        className="flex gap-2 overflow-x-auto pb-1"
+      >
+        {[
+          { id: "", name: "Todas", type: "" },
+          ...options.accounts.filter(
+            (a) => !a.is_archived || a.id === filters.account,
+          ),
+        ].map((a) => (
+          <Link
+            key={a.id}
+            href={pageHref(1, { ...filters, account: a.id })}
+            scroll={false}
+            aria-current={(filters.account ?? "") === a.id ? "true" : undefined}
+            className="hover:bg-muted aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-sm transition-colors"
+          >
+            {a.id &&
+              (a.type === "credit_card" ? (
+                <CreditCard size={15} />
+              ) : a.type === "cash" ? (
+                <Banknote size={15} />
+              ) : (
+                <Landmark size={15} />
+              ))}
+            {a.name}
+          </Link>
+        ))}
+      </nav>
       <FilterPanel>
         <Form
+          key={pageHref(1)}
           action="/transactions"
           className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
         >
@@ -153,18 +190,36 @@ export default async function TransactionsPage({
             </select>
           </label>
           <label className="grid gap-1 text-xs">
-            Cuenta
+            Cuenta o tarjeta
             <select
               className={selectClass}
               name="account"
               defaultValue={filters.account}
             >
               <option value="">Todas</option>
-              {options.accounts.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
+              {["Cuentas y efectivo", "Tarjetas de crédito", "Archivadas"].map(
+                (group) => {
+                  const entries = options.accounts.filter(
+                    (a) =>
+                      (a.is_archived
+                        ? "Archivadas"
+                        : a.type === "credit_card"
+                          ? "Tarjetas de crédito"
+                          : "Cuentas y efectivo") === group,
+                  );
+                  return (
+                    entries.length > 0 && (
+                      <optgroup key={group} label={group}>
+                        {entries.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )
+                  );
+                },
+              )}
             </select>
           </label>
           <label className="grid gap-1 text-xs">
@@ -183,7 +238,7 @@ export default async function TransactionsPage({
             </select>
           </label>
           <label className="grid gap-1 text-xs">
-            Método
+            Método de pago
             <select
               className={selectClass}
               name="method"
@@ -286,35 +341,88 @@ export default async function TransactionsPage({
                 </header>
                 <ul className="divide-y">
                   {(patrimonyByDay.get(day) ?? []).map((row) => (
-                    <li key={`${row.kind}:${row.plan_id}:${row.booked_on}`} className="bg-primary/5">
+                    <li
+                      key={`${row.kind}:${row.plan_id}:${row.booked_on}`}
+                      className="bg-primary/5"
+                    >
                       <details className="px-4 py-3">
                         <summary className="cursor-pointer text-sm">
                           <span className="inline-flex w-[calc(100%-1.25rem)] items-start justify-between gap-2 align-top">
                             <span className="min-w-0">
-                              <span className="block break-words font-medium">{row.description || "Compra con tarjeta"}</span>
+                              <span className="block font-medium break-words">
+                                {row.description || "Compra con tarjeta"}
+                              </span>
                               <span className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
-                                <span className="bg-primary/15 text-primary rounded-full px-1.5 py-0.5 font-medium">Patrimonio</span>
-                                <span>{row.kind === "installment" ? `Cuota ${row.installment}/${row.total_installments} al corte` : "Cuota staged"} · {row.card_name}</span>
+                                <span className="bg-primary/15 text-primary rounded-full px-1.5 py-0.5 font-medium">
+                                  Patrimonio
+                                </span>
+                                <span>
+                                  {row.kind === "installment"
+                                    ? `Cuota ${row.installment}/${row.total_installments} al corte`
+                                    : "Cuota staged"}{" "}
+                                  · {row.card_name}
+                                </span>
                               </span>
                             </span>
-                            <strong className="text-destructive shrink-0 tabular-nums">−{money.format(row.amount)}</strong>
+                            <strong className="text-destructive shrink-0 tabular-nums">
+                              −{money.format(row.amount)}
+                            </strong>
                           </span>
                         </summary>
-                        <p className="text-muted-foreground mt-3 text-xs">Ajuste informativo del patrimonio de Inicio.</p>
+                        <p className="text-muted-foreground mt-3 text-xs">
+                          Ajuste informativo del patrimonio de Inicio.
+                        </p>
                         <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                          <dt>Compra original</dt><dd>{row.purchase_on} · {money.format(row.purchase_amount)}</dd>
-                          <dt>{row.kind === "installment" ? "Fecha de corte" : "Fecha del débito previsto"}</dt><dd>{row.booked_on}</dd>
-                          <dt>Tarjeta</dt><dd>{row.card_name}</dd>
-                          {row.kind === "installment" && <><dt>Monto de la cuota</dt><dd>{money.format(row.installment_amount)}</dd></>}
-                          {row.kind === "staged" && row.source_name && <><dt>Cuenta prevista para el pago</dt><dd>{row.source_name}</dd></>}
-                          {row.due_on && <><dt>Fecha de pago del corte</dt><dd>{row.due_on}</dd></>}
+                          <dt>Compra original</dt>
+                          <dd>
+                            {row.purchase_on} ·{" "}
+                            {money.format(row.purchase_amount)}
+                          </dd>
+                          <dt>
+                            {row.kind === "installment"
+                              ? "Fecha de corte"
+                              : "Fecha del débito previsto"}
+                          </dt>
+                          <dd>{row.booked_on}</dd>
+                          <dt>Tarjeta</dt>
+                          <dd>{row.card_name}</dd>
+                          {row.kind === "installment" && (
+                            <>
+                              <dt>Monto de la cuota</dt>
+                              <dd>{money.format(row.installment_amount)}</dd>
+                            </>
+                          )}
+                          {row.kind === "staged" && row.source_name && (
+                            <>
+                              <dt>Cuenta prevista para el pago</dt>
+                              <dd>{row.source_name}</dd>
+                            </>
+                          )}
+                          {row.due_on && (
+                            <>
+                              <dt>Fecha de pago del corte</dt>
+                              <dd>{row.due_on}</dd>
+                            </>
+                          )}
                         </dl>
-                        {row.purchase_id && <Link href={`/transactions/${row.purchase_id}`} scroll={false} className="text-primary mt-3 inline-block text-sm underline">{row.kind === "installment" ? "Ver compra original" : "Ver compra y abonos"}</Link>}
+                        {row.purchase_id && (
+                          <Link
+                            href={`/transactions/${row.purchase_id}`}
+                            scroll={false}
+                            className="text-primary mt-3 inline-block text-sm underline"
+                          >
+                            {row.kind === "installment"
+                              ? "Ver compra original"
+                              : "Ver compra y abonos"}
+                          </Link>
+                        )}
                       </details>
                     </li>
                   ))}
                   {items.map((item) => {
-                    const paymentAccount = accounts.get(item.account_id ?? item.destination_account_id ?? "");
+                    const paymentAccount = accounts.get(
+                      item.account_id ?? item.destination_account_id ?? "",
+                    );
                     const category = item.category_id
                       ? categories.get(item.category_id)
                       : undefined;
@@ -345,16 +453,25 @@ export default async function TransactionsPage({
                               label[item.type]}
                           </Link>
                           <p className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
-                            <MovementTypeBadge type={item.type} label={item.isProvision ? "Provisión" : undefined} />
+                            <MovementTypeBadge
+                              type={item.type}
+                              label={item.isProvision ? "Provisión" : undefined}
+                            />
                             <PaymentMethodBadge
                               transactionType={item.type}
-                              method={item.payment_method_id ? methods.get(item.payment_method_id) : undefined}
+                              method={
+                                item.payment_method_id
+                                  ? methods.get(item.payment_method_id)
+                                  : undefined
+                              }
                               accountType={paymentAccount?.type}
                               accountName={paymentAccount?.name}
                               interactive
                             />
                             {item.isStaged && (
-                              <span className="bg-primary/15 text-primary rounded-full px-1.5 py-0.5 font-medium">Staged</span>
+                              <span className="bg-primary/15 text-primary rounded-full px-1.5 py-0.5 font-medium">
+                                Staged
+                              </span>
                             )}
                             {category && (
                               <span className="flex items-center gap-1.5">
@@ -386,7 +503,9 @@ export default async function TransactionsPage({
                           <span
                             className={`text-sm font-semibold tabular-nums ${item.type === "income" || item.type === "loan_repayment" ? "text-income" : item.type === "expense" || item.isProvision ? "text-destructive" : item.type === "loan_out" ? "text-warning" : "text-info"}`}
                           >
-                            {item.type === "expense" || item.type === "loan_out" || item.isProvision
+                            {item.type === "expense" ||
+                            item.type === "loan_out" ||
+                            item.isProvision
                               ? "−"
                               : item.type === "income" ||
                                   item.type === "loan_repayment"

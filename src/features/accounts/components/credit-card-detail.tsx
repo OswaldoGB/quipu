@@ -81,6 +81,7 @@ type Props = {
   payments: CardPaymentSummary[];
   tracked: TrackedPurchase[];
   trackable: PurchaseOption[];
+  newMovement: ReactNode;
   movements: ReactNode;
 };
 type Modal =
@@ -280,12 +281,15 @@ export function CreditCardDetail(props: Props) {
 
   return (
     <div className="mx-auto w-full max-w-5xl min-w-0 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
       <Link
         href="/accounts"
         className="text-muted-foreground hover:text-foreground text-sm"
       >
         ← Billetera
       </Link>
+      {props.newMovement}
+      </div>
       <header
         className="bg-card relative overflow-hidden rounded-3xl border p-5 sm:p-7"
         style={{ borderTopColor: account.color, borderTopWidth: 3 }}

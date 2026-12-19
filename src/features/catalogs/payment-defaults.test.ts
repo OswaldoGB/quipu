@@ -10,6 +10,10 @@ const methods = [
 ];
 
 describe("methodForAccount", () => {
+  it("no toma el método vinculado a otra tarjeta", () => {
+    const linked = { id: "otra", type: "credit", account_id: "otra-tarjeta" };
+    expect(methodForAccount({ id: "visa", type: "credit_card" }, [linked, ...methods])).toBe("credit");
+  });
   it("tarjeta de crédito → Tarjeta de crédito", () => {
     expect(methodForAccount({ id: "amex", type: "credit_card" }, methods)).toBe("credit");
   });
