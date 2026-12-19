@@ -1,6 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { Download, LoaderCircle } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { csvText, type ExportRow } from "../format";
 
@@ -41,6 +48,7 @@ export async function downloadExport(target: string, format: "csv" | "xlsx") {
 }
 
 export function ExportButtons({
+  compact = false,
   target,
   filters = {},
   rows,
@@ -48,6 +56,7 @@ export function ExportButtons({
   target: string;
   filters?: Record<string, string>;
   rows?: ExportRow[];
+  compact?: boolean;
 }) {
   const [pending, setPending] = useState(false);
   async function download(format: string) {
@@ -80,8 +89,30 @@ export function ExportButtons({
       setPending(false);
     }
   }
+  if (compact) {
+    const label = pending ? "Preparando descarga…" : "Exportar movimientos";
+    return (
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            disabled={pending}
+            title={label}
+            aria-label={label}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground data-[state=open]:bg-muted inline-flex size-10 items-center justify-center rounded-lg transition-colors sm:size-8"
+          >
+            {pending ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-40">
+          <DropdownMenuItem onSelect={() => download("csv")}>Descargar CSV</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => download("xlsx")}>Descargar Excel</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
   return (
-<div className="flex flex-wrap gap-2" aria-label="Exportar datos">
+    <div className="flex flex-wrap gap-2" aria-label="Exportar datos">
       {["csv", "xlsx"].map((format) => (
         <button
           key={format}

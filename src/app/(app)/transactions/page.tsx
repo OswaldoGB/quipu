@@ -93,7 +93,10 @@ export default async function TransactionsPage({
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Movimientos</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-semibold">Movimientos</h1>
+            <ExportButtons target="transactions" compact />
+          </div>
           <p className="text-muted-foreground text-sm">
             Ingresos, gastos y transferencias del hogar.
           </p>
@@ -108,10 +111,9 @@ export default async function TransactionsPage({
         )}
       </header>
       <MovementPeriodPicker filters={filters} today={options.today} />
-      <ExportButtons target="transactions" />
       <nav
         aria-label="Filtrar por cuenta o tarjeta"
-        className="flex gap-2 overflow-x-auto pb-1"
+        className="flex flex-wrap gap-2"
       >
         {[
           { id: "", name: "Todas", type: "" },
@@ -124,7 +126,7 @@ export default async function TransactionsPage({
             href={pageHref(1, { ...filters, account: a.id })}
             scroll={false}
             aria-current={(filters.account ?? "") === a.id ? "true" : undefined}
-            className="hover:bg-muted aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-sm transition-colors"
+            className="hover:bg-muted aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground flex max-w-full items-center gap-1.5 rounded-full border px-3 py-2 text-sm transition-colors [&>svg]:shrink-0"
           >
             {a.id &&
               (a.type === "credit_card" ? (
@@ -134,7 +136,7 @@ export default async function TransactionsPage({
               ) : (
                 <Landmark size={15} />
               ))}
-            {a.name}
+            <span className="wrap-anywhere">{a.name}</span>
           </Link>
         ))}
       </nav>
