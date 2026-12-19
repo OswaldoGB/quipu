@@ -5,6 +5,7 @@ import { FilterPanel } from "@/components/ui/filter-panel";
 import { ExportButtons } from "@/features/exports/components/export-buttons";
 import Link from "next/link";
 import { QuickEntry } from "@/features/transactions/components/quick-entry";
+import { MobileAccountFilter } from "@/features/transactions/components/mobile-account-filter";
 import { TransactionDialog } from "@/features/transactions/components/transaction-dialog";
 import { BulkToolbar } from "@/features/transactions/components/bulk-toolbar";
 import { MovementPeriodPicker } from "@/features/transactions/components/movement-period-picker";
@@ -87,6 +88,20 @@ export default async function TransactionsPage({
   const days = [
     ...new Set([...transactionsByDay.keys(), ...patrimonyByDay.keys()]),
   ].sort((a, b) => b.localeCompare(a));
+  const accountFilters = [
+    { id: "", name: "Todas", type: "" },
+    ...options.accounts.filter((a) => !a.is_archived || a.id === filters.account),
+  ].map((a) => ({
+    ...a,
+    href: pageHref(1, { ...filters, account: a.id }),
+    icon: !a.id ? null : a.type === "credit_card" ? (
+      <CreditCard size={15} />
+    ) : a.type === "cash" ? (
+      <Banknote size={15} />
+    ) : (
+      <Landmark size={15} />
+    ),
+  }));
   const selectClass =
     "border-input bg-background h-10 rounded-lg border px-2 text-sm";
   return (
@@ -111,31 +126,28 @@ export default async function TransactionsPage({
         )}
       </header>
       <MovementPeriodPicker filters={filters} today={options.today} />
+      <MobileAccountFilter
+        selected={filters.account || "all"}
+        options={accountFilters.map((a) => ({
+          value: a.id || "all",
+          label: a.id ? a.name : "Todas las cuentas y tarjetas",
+          leading: a.icon,
+          href: a.href,
+        }))}
+      />
       <nav
         aria-label="Filtrar por cuenta o tarjeta"
-        className="flex flex-wrap gap-2"
+        className="hidden flex-wrap gap-2 md:flex"
       >
-        {[
-          { id: "", name: "Todas", type: "" },
-          ...options.accounts.filter(
-            (a) => !a.is_archived || a.id === filters.account,
-          ),
-        ].map((a) => (
+        {accountFilters.map((a) => (
           <Link
             key={a.id}
-            href={pageHref(1, { ...filters, account: a.id })}
+            href={a.href}
             scroll={false}
             aria-current={(filters.account ?? "") === a.id ? "true" : undefined}
             className="hover:bg-muted aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground flex max-w-full items-center gap-1.5 rounded-full border px-3 py-2 text-sm transition-colors [&>svg]:shrink-0"
           >
-            {a.id &&
-              (a.type === "credit_card" ? (
-                <CreditCard size={15} />
-              ) : a.type === "cash" ? (
-                <Banknote size={15} />
-              ) : (
-                <Landmark size={15} />
-              ))}
+            {a.icon}
             <span className="wrap-anywhere">{a.name}</span>
           </Link>
         ))}
