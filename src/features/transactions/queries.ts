@@ -120,8 +120,8 @@ export async function getTransactions(filters: Filters = {}, page = 1) {
     .eq("household_id", profile.household_id)
     .order("date", { ascending: false })
     .order("created_at", { ascending: false })
-    // La compra y su préstamo comparten timestamp. El enum ordena expense antes de loan_out.
-    .order("type", { ascending: true })
+    // Si se registraron juntos, el orden descendente del enum muestra loan_out antes de expense.
+    .order("type", { ascending: false })
     .order("id", { ascending: false })
     .range(offset - leadingRow, offset + transactionsPageSize);
   if (filters.from && /^\d{4}-\d{2}-\d{2}$/.test(filters.from))
