@@ -16,6 +16,7 @@ import { readPurchaseItems } from "../purchase-items";
 import { methodForAccount } from "@/features/catalogs/payment-defaults";
 
 type Options = {
+  loanPeople?: { id: string; name: string }[];
   canStagePurchases?: boolean;
   today: string;
   accounts: { id: string; name: string; type?: string; is_archived: boolean }[];
@@ -84,6 +85,9 @@ export function TransactionForm({
     undefined,
   );
   const formRef = useRef<HTMLFormElement>(null);
+  const [asLoan, setAsLoan] = useState(false);
+  const [staged, setStaged] = useState(false);
+  const [person, setPerson] = useState("");
   const amountRef = useRef<HTMLInputElement>(null);
   const [type, setType] = useState<"income" | "expense" | "transfer">(
     transaction?.type === "income" || transaction?.type === "transfer"
@@ -263,6 +267,9 @@ export function TransactionForm({
             value={type}
             onValueChange={(value) => {
               setType(value as typeof type);
+              setAsLoan(false);
+              setStaged(false);
+              setPerson("");
               setCategoryId("");
             }}
             placeholder="Seleccionar tipo"
@@ -307,6 +314,7 @@ export function TransactionForm({
             value={accountId}
             onValueChange={(value) => {
               setAccountId(value);
+              setStaged(false);
               if (value === destinationId) setDestinationId("");
               // Tarjeta → "Tarjeta de crédito", banco → "Transferencia"… (se puede cambiar).
               const method = methodForAccount(
@@ -459,6 +467,66 @@ export function TransactionForm({
           <p className="text-destructive text-xs">{error("description")}</p>
         )}
       </div>
+      {!transaction && type === "expense" && options.loanPeople && (
+        <div className="has-checked:border-primary/50 has-checked:bg-primary/5 rounded-xl border px-3 py-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              name="as_loan"
+              checked={asLoan}
+              disabled={staged || !options.loanPeople.length}
+              onChange={(e) => setAsLoan(e.target.checked)}
+              className="accent-primary size-4"
+            />
+            Prestar el 100 % de esta compra
+          </label>
+          {staged && (
+            <p className="text-muted-foreground mt-1 text-xs">
+              Desmarca «Dejar esta compra staged» en Más opciones para
+              prestarla.
+            </p>
+          )}
+          {!options.loanPeople.length && (
+            <p className="text-muted-foreground mt-1 text-xs">
+              Agrega una persona en Préstamos para usar esta opción.
+            </p>
+          )}
+          {asLoan && (
+            <>
+              <p className="text-muted-foreground mt-1 text-xs">
+                Aparecerá en «Me deben» por el monto completo, sin volver a
+                descontarlo de tu cuenta.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid min-w-0 gap-1">
+                  <label htmlFor="loan-person" className="text-sm">
+                    ¿Quién te debe?
+                  </label>
+                  <FormSelect
+                    id="loan-person"
+                    name="loan_person_id"
+                    value={person}
+                    onValueChange={setPerson}
+                    placeholder="Elige una persona"
+                    options={options.loanPeople.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                    }))}
+                  />
+                </div>
+                <label className="grid min-w-0 gap-1 text-sm">
+                  Cobro previsto (opcional)
+                  <input
+                    type="date"
+                    name="loan_due"
+                    className={field + " min-w-0"}
+                  />
+                </label>
+              </div>
+            </>
+          )}
+        </div>
+      )}
       <details
         hidden={quick}
         className="min-w-0 rounded-xl border"
@@ -472,6 +540,7 @@ export function TransactionForm({
             {type === "expense" ? "Ítems, lugar, " : ""}proyecto, notas y
             comprobante
             {!transaction &&
+              !asLoan &&
               type === "expense" &&
               source?.type === "credit_card" &&
               options.canStagePurchases &&
@@ -516,6 +585,7 @@ export function TransactionForm({
           )}
           {quick && <input type="hidden" name="notes" value="" />}
           {!transaction &&
+            !asLoan &&
             !quick &&
             type === "expense" &&
             options.canStagePurchases &&
@@ -524,7 +594,12 @@ export function TransactionForm({
                 account.id === accountId && account.type === "credit_card",
             ) && (
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="stage_purchase" />
+                <input
+                  type="checkbox"
+                  name="stage_purchase"
+                  checked={staged}
+                  onChange={(e) => setStaged(e.target.checked)}
+                />
                 Dejar esta compra staged
               </label>
             )}
@@ -573,14 +648,16 @@ export function TransactionForm({
         </p>
       )}
       <button
-        disabled={pending}
+        disabled={pending || (asLoan && !person)}
         className="bg-primary text-primary-foreground h-11 rounded-lg px-4 text-sm font-medium disabled:opacity-50"
       >
         {pending
           ? "Guardando…"
           : transaction
             ? "Guardar cambios"
-            : "Guardar movimiento"}
+            : asLoan
+              ? "Guardar compra y préstamo"
+              : "Guardar movimiento"}
       </button>
     </form>
   );

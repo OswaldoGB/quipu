@@ -177,7 +177,25 @@ export async function saveTransaction(
     accounts.data.find((item) => item.id === values.account_id)?.type !== "credit_card" ||
     !canAccess(profile.role, permissions, "accounts", "edit")))
     return { error: "Solo puedes dejar staged una compra en una tarjeta que puedes editar." };
-  const result = id
+  const asLoan = formData.get("as_loan") === "on";
+  const person = z.string().uuid().safeParse(formData.get("loan_person_id"));
+  const due = String(formData.get("loan_due") ?? "");
+  if (asLoan) {
+    if (id || staged || values.type !== "expense" || !canAccess(profile.role, permissions, "loans", "edit"))
+      return { error: "Solo puedes prestar una compra nueva sin programar abonos." };
+    if (!person.success) return { error: "Elige a quién le prestaste el dinero." };
+    if (due && (!z.string().date().safeParse(due).success || due < values.date))
+      return { error: "El cobro debe ser el día de la compra o después." };
+    if (validatedItems.data.length && validatedItems.data.reduce((sum, item) => sum + purchaseTotalCents(item), 0) !== Math.round(values.amount * 100))
+      return { error: "Para prestar el 100 %, el desglose debe sumar el monto de la compra. Revisa los ítems en Más opciones." };
+  }
+  const result = asLoan && person.success
+    ? await supabase.rpc("create_purchase_as_loan", {
+        p_purchase: values,
+        p_person_id: person.data,
+        p_due: due || null,
+      }).single()
+    : id
     ? await supabase
         .from("transactions")
         .update(values)
@@ -198,16 +216,21 @@ export async function saveTransaction(
         .single();
   if (result.error || !result.data)
     return {
-      error: result.error?.message.startsWith("Quita primero")
+      error: asLoan ? "No se guardaron la compra ni el préstamo. Revisa la persona y los datos de la compra." : result.error?.message.startsWith("Quita primero")
         ? result.error.message
         : "No se pudo guardar el movimiento.",
     };
+  if (asLoan) {
+    revalidatePath("/loans");
+    revalidatePath("/reports");
+    revalidatePath("/projections");
+  }
   revalidatePath("/transactions");
   revalidatePath("/accounts");
   revalidatePath("/dashboard");
   revalidatePath("/projects");
   return {
-    ok: id ? "Movimiento actualizado." : "Movimiento creado.",
+    ok: asLoan ? "Compra y préstamo registrados." : id ? "Movimiento actualizado." : "Movimiento creado.",
     transactionId: result.data.id,
   };
 }

@@ -89,6 +89,10 @@ type LoanPeopleFunctions = {
     Returns: undefined;
   };
 
+  create_purchase_as_loan: {
+    Args: { p_purchase: import("./database.generated").Json; p_person_id: string; p_due: string | null };
+    Returns: { id: string }[];
+  };
   loan_create_from_purchases: {
     Args: {
       p_person_id: string;

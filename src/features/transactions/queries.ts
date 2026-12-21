@@ -25,7 +25,7 @@ export async function getTransactionOptions() {
   const { supabase, profile, permissions } =
     await requireModule("transactions");
   const household = profile.household_id;
-  const [accounts, categories, methods, members, householdResult, projects] =
+  const [accounts, categories, methods, members, householdResult, projects, people] =
     await Promise.all([
       supabase
         .from("accounts")
@@ -58,6 +58,10 @@ export async function getTransactionOptions() {
         .select("id,name,status")
         .eq("household_id", household)
         .order("name"),
+      canAccess(profile.role, permissions, "loans", "edit") &&
+      canAccess(profile.role, permissions, "transactions", "edit")
+        ? supabase.from("loan_people").select("id,name").eq("household_id", household).order("name")
+        : null,
     ]);
   if (
     accounts.error ||
@@ -69,6 +73,7 @@ export async function getTransactionOptions() {
   )
     throw new Error("No se pudieron cargar las opciones.");
   return {
+    loanPeople: people?.data ?? undefined,
     accounts: accounts.data ?? [],
     categories: categories.data ?? [],
     methods: methods.data ?? [],
