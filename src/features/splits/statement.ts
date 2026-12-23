@@ -14,11 +14,11 @@ export function statement(
       (n, s) => n + 115 + 45 * (s.items.length + Number(!!s.gift)),
       0,
     );
-  const scale = Math.min(1, 14000/height);
-  canvas.width = Math.ceil(1080*scale);
-  canvas.height = Math.ceil(height*scale);
+  const scale = Math.min(1, 14000 / height);
+  canvas.width = Math.ceil(1080 * scale);
+  canvas.height = Math.ceil(height * scale);
   const ctx = canvas.getContext("2d")!;
-  ctx.scale(scale,scale);
+  ctx.scale(scale, scale);
   const ink = "#232039",
     purple = "#6542ac",
     muted = "#716d83";
@@ -102,8 +102,7 @@ export function statement(
     "Consumo " +
       usd(subtotal) +
       "    ·    Propina " +
-      plan.tip +
-      "%  " +
+      (plan.fixedTip === undefined ? plan.tip + "%  " : "") +
       usd(tip),
     60,
     y + 51,

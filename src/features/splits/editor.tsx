@@ -1,13 +1,19 @@
 "use client";
 import { useState } from "react";
+import { prepareReceipt } from "./receipt";
 import { Camera, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { distribute, planSchema, ticketLines, type Plan } from "./plan";
+import { distribute, planSchema, readTicket, type Plan } from "./plan";
 import { MoneyInput } from "@/components/ui/money-input";
 import type { PurchaseItem } from "../transactions/purchase-items";
 import { formatUSD } from "@/lib/format";
 const field = "min-w-0 w-full rounded-lg border bg-background p-2 text-sm";
-const empty = () => ({ name: "", cents: 0, owners: [] as number[] });
+const empty = () => ({
+  quantity: 1,
+  name: "",
+  cents: 0,
+  owners: [] as number[],
+});
 export function SplitEditor({
   initial,
   existing,
@@ -28,12 +34,14 @@ export function SplitEditor({
         lines: existing.length
           ? existing.map((i) => ({
               name: i.name,
+              quantity: i.quantity,
               cents: i.unitCents * i.quantity,
               owners: [],
             }))
           : [empty()],
       },
   );
+  const [expected, setExpected] = useState<number>();
   const [busy, loading] = useState(false);
   const [raw, preview] = useState("");
   const { people, tip, lines } = plan;
@@ -72,7 +80,10 @@ export function SplitEditor({
           .getContext("2d")!
           .drawImage(img, 0, 0, canvas.width, canvas.height);
         img.close();
-        const text = (await worker.recognize(canvas)).data.text;
+        const enhanced = prepareReceipt(canvas);
+        let text = (await worker.recognize(enhanced)).data.text;
+        if (enhanced !== canvas && !readTicket(text).lines.length)
+          text = (await worker.recognize(canvas)).data.text;
         preview(text);
         if (!text.trim())
           toast.error(
@@ -87,7 +98,16 @@ export function SplitEditor({
       loading(false);
     }
   }
-  const detected = ticketLines(raw);
+  const ticket = readTicket(raw);
+  const detected = ticket.lines;
+  const scanned = detected.reduce((s, l) => s + l.cents, 0);
+  const tipCents = ticket.tip;
+  const delta =
+    ticket.total !== undefined && tipCents !== undefined
+      ? ticket.total - scanned - tipCents
+      : ticket.subtotal !== undefined
+        ? ticket.subtotal - scanned
+        : undefined;
   return (
     <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 text-sm">
       <input type="hidden" name="split_plan" value={JSON.stringify(plan)} />
@@ -127,6 +147,7 @@ export function SplitEditor({
                     people: people.filter((_, j) => j !== i),
                     lines: lines.map((l) => ({
                       ...l,
+                      units: l.units?.filter((_, index) => index !== i),
                       owners: l.owners
                         .filter((j) => j !== i)
                         .map((j) => (j > i ? j - 1 : j)),
@@ -174,16 +195,78 @@ export function SplitEditor({
       </label>
       {raw && (
         <div className="grid gap-2">
-          <p>
-            Revisa la lectura. Usa una línea por ítem con el precio al final.
-          </p>
-          <textarea
-            aria-label="Texto del ticket"
-            className={field}
-            rows={5}
-            value={raw}
-            onChange={(e) => preview(e.target.value)}
-          />
+          <div className="bg-muted grid gap-1 rounded-lg p-3 text-xs">
+            <strong>Consumo leído {formatUSD(scanned / 100)}</strong>
+            {ticket.subtotal !== undefined && (
+              <span>Subtotal impreso {formatUSD(ticket.subtotal / 100)}</span>
+            )}
+            {tipCents !== undefined && (
+              <span>
+                Propina del ticket {formatUSD(tipCents / 100)} · Se usará como
+                monto fijo
+              </span>
+            )}
+            {ticket.total !== undefined && (
+              <span>Total impreso {formatUSD(ticket.total / 100)}</span>
+            )}
+            {delta !== undefined && (
+              <strong className={delta ? "text-destructive" : "text-income"}>
+                {delta
+                  ? "Diferencia " + formatUSD(delta / 100)
+                  : "Los importes cuadran"}
+              </strong>
+            )}
+            {ticket.free > 0 && (
+              <span>{ticket.free} filas sin costo omitidas</span>
+            )}
+            {ticket.reconcile && (
+              <p>
+                Se proponen correcciones según precios unitarios y productos
+                repetidos. Verifica las filas marcadas.
+              </p>
+            )}
+          </div>
+          <div className="max-h-52 overflow-y-auto rounded-lg border p-2">
+            {detected.map((l, i) => (
+              <div
+                key={i}
+                className="flex justify-between gap-2 border-b py-1 text-xs last:border-0"
+              >
+                <span className="break-all">
+                  {ticket.review.includes(i) && (
+                    <strong className="text-warning">Revisar · </strong>
+                  )}
+                  {l.quantity} × {l.name}
+                </span>
+                <strong>{formatUSD(l.cents / 100)}</strong>
+              </div>
+            ))}
+            {!detected.length && (
+              <p>
+                No se detectaron precios. Corrige el texto o agrega los ítems a
+                mano.
+              </p>
+            )}
+          </div>
+          <details>
+            <summary className="cursor-pointer text-xs">
+              Corregir texto leído
+            </summary>
+            <textarea
+              aria-label="Texto del ticket"
+              className={field}
+              rows={5}
+              value={raw}
+              onChange={(e) => preview(e.target.value)}
+            />
+          </details>
+          <button
+            type="button"
+            className="text-muted-foreground text-xs"
+            onClick={() => preview("")}
+          >
+            Descartar lectura
+          </button>
           <button
             type="button"
             className="text-primary"
@@ -195,8 +278,10 @@ export function SplitEditor({
             onClick={() => {
               set({
                 ...plan,
+                fixedTip: tipCents ?? plan.fixedTip,
                 lines: [...lines.filter((l) => l.name || l.cents), ...detected],
               });
+              setExpected(ticket.total);
               preview("");
             }}
           >
@@ -205,12 +290,12 @@ export function SplitEditor({
         </div>
       )}
       <p className="text-muted-foreground text-xs">
-        Usa el precio total de cada renglón antes de propina. Selecciona varias
-        personas para compartir un plato.
+        Selecciona varios nombres para dividir el importe por igual o usa «Por
+        unidades» para asignar cantidades distintas.
       </p>
       {lines.map((l, i) => (
         <div key={i} className="grid gap-2 rounded-xl border p-2">
-          <div className="grid grid-cols-[1fr_6rem_auto] items-center gap-1">
+          <div className="flex items-center gap-2">
             <input
               className={field}
               aria-label={"Ítem " + (i + 1)}
@@ -218,19 +303,6 @@ export function SplitEditor({
               maxLength={120}
               value={l.name}
               onChange={(e) => line(i, { name: e.target.value })}
-            />
-            <MoneyInput
-              className={field+" h-10 pl-1! pr-9!"}
-              aria-label={"Precio " + (i + 1)}
-              type="number"
-              inputMode="decimal"
-              min="0.01"
-              step=".01"
-              placeholder="$0.00"
-              value={l.cents / 100 || ""}
-              onChange={(e) =>
-                line(i, { cents: Math.round(Number(e.target.value) * 100) })
-              }
             />
             <button
               type="button"
@@ -242,25 +314,143 @@ export function SplitEditor({
               <X size={16} />
             </button>
           </div>
-          <div className="flex flex-wrap gap-1">
-            {people.map((p, j) => (
-              <button
-                type="button"
-                key={j}
-                aria-pressed={l.owners.includes(j)}
-                className="aria-pressed:bg-primary aria-pressed:text-primary-foreground rounded-full border px-3 py-2 text-xs break-all"
-                onClick={() =>
+          <div className="grid grid-cols-[1fr_1.6fr_1fr] items-end gap-2 text-xs">
+            <label className="grid min-w-0 gap-1">
+              Cantidad
+              <input
+                className={field + " h-10"}
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="100000"
+                value={(l.quantity ?? 1) || ""}
+                onChange={(e) => {
+                  const quantity = Math.max(
+                    0,
+                    Math.min(100000, Math.trunc(Number(e.target.value))),
+                  );
                   line(i, {
-                    owners: l.owners.includes(j)
-                      ? l.owners.filter((o) => o !== j)
-                      : [...l.owners, j],
+                    quantity,
+                    cents:
+                      Math.round(l.cents / (l.quantity || 1)) * (quantity || 1),
+                  });
+                }}
+              />
+            </label>
+            <label className="grid min-w-0 gap-1">
+              Precio unit.
+              <MoneyInput
+                className={field + " h-10 pr-9! pl-1!"}
+                min="0.01"
+                step=".01"
+                placeholder="$0.00"
+                value={l.cents / (l.quantity || 1) / 100 || ""}
+                onChange={(e) =>
+                  line(i, {
+                    cents:
+                      Math.round(Number(e.target.value) * 100) *
+                      (l.quantity || 1),
                   })
                 }
-              >
-                {p.name || "Persona " + (j + 1)}
-              </button>
-            ))}
+              />
+            </label>
+            <div className="min-w-0 text-right">
+              Total
+              <strong className="flex h-10 items-center justify-end text-sm tabular-nums">
+                {formatUSD(l.cents / 100)}
+              </strong>
+            </div>
           </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              className="text-primary rounded-lg border p-2"
+              onClick={() =>
+                line(i, { units: undefined, owners: people.map((_, j) => j) })
+              }
+            >
+              Entre todos
+            </button>
+            <button
+              type="button"
+              aria-pressed={!!l.units}
+              className="aria-pressed:bg-primary/15 rounded-lg border p-2"
+              onClick={() =>
+                line(i, {
+                  units: l.units ? undefined : [],
+                  owners: l.units
+                    ? l.units.flatMap((v, j) => (v ? [j] : []))
+                    : l.owners,
+                })
+              }
+            >
+              {l.units ? "Volver a partes iguales" : "Por unidades"}
+            </button>
+          </div>
+          {l.units ? (
+            <div className="grid gap-2">
+              {people.map((p, j) => (
+                <div className="flex items-center gap-2" key={j}>
+                  <span className="min-w-0 flex-1 truncate">
+                    {p.name || "Persona " + (j + 1)}
+                  </span>
+                  {[-1, 1].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      className="size-9 rounded-lg border first-of-type:order-1 last-of-type:order-3 disabled:opacity-30"
+                      aria-label={(d === 1 ? "Sumar a " : "Restar a ") + (p.name || "Persona " + (j + 1))}
+                      disabled={
+                        d === -1
+                          ? !l.units?.[j]
+                          : (l.units ?? []).reduce((a, b) => a + b, 0) >=
+                            (l.quantity ?? 1)
+                      }
+                      onClick={() =>
+                        line(i, {
+                          units: people.map(
+                            (_, n) => (l.units?.[n] ?? 0) + (n === j ? d : 0),
+                          ),
+                        })
+                      }
+                    >
+                      {d === 1 ? "+" : "−"}
+                    </button>
+                  ))}
+                  <span className="order-2 w-8 text-center">
+                    {l.units?.[j] ?? 0}
+                  </span>
+                </div>
+              ))}
+              <span
+                className="text-muted-foreground text-xs"
+                aria-live="polite"
+              >
+                {l.units.reduce((a, b) => a + b, 0)} de {l.quantity ?? 1}{" "}
+                unidades asignadas
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-1">
+              {people.map((p, j) => (
+                <button
+                  type="button"
+                  key={j}
+                  aria-pressed={l.owners.includes(j)}
+                  className="aria-pressed:bg-primary aria-pressed:text-primary-foreground rounded-full border px-3 py-2 text-xs break-all"
+                  onClick={() =>
+                    line(i, {
+                      owners: l.owners.includes(j)
+                        ? l.owners.filter((o) => o !== j)
+                        : [...l.owners, j],
+                    })
+                  }
+                >
+                  {p.name || "Persona " + (j + 1)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       ))}
       <button
@@ -273,19 +463,61 @@ export function SplitEditor({
         Agregar ítem
       </button>
       <div className="bg-muted grid gap-2 rounded-xl p-3">
-        <label className="flex items-center gap-2">
-          Propina (%)
-          <input
-            type="number"
-            step=".01"
-            min="0"
-            max="100"
-            className="bg-background w-20 rounded-lg border p-2"
-            value={tip}
-            onChange={(e) => set({ ...plan, tip: Number(e.target.value) })}
-          />
-          <span className="ml-auto">{formatUSD(result.tip / 100)}</span>
-        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="col-span-2 grid gap-1">
+            Propina
+            <select
+              aria-label="Modo de propina"
+              className="bg-background min-w-0 rounded-lg border p-2"
+              value={plan.fixedTip === undefined ? "percent" : "fixed"}
+              onChange={(e) =>
+                set({
+                  ...plan,
+                  fixedTip: e.target.value === "fixed" ? result.tip : undefined,
+                })
+              }
+            >
+              <option value="percent">Porcentaje (%)</option>
+              <option value="fixed">Monto fijo ($)</option>
+            </select>
+          </label>
+          {plan.fixedTip === undefined ? (
+            <input
+              aria-label="Porcentaje de propina"
+              type="number"
+              min="0"
+              max="100"
+              step=".01"
+              className={field}
+              value={tip}
+              onChange={(e) => set({ ...plan, tip: Number(e.target.value) })}
+            />
+          ) : (
+            <MoneyInput
+              aria-label="Monto de propina"
+              min={0}
+              step=".01"
+              value={plan.fixedTip / 100}
+              onChange={(e) =>
+                set({
+                  ...plan,
+                  fixedTip: Math.round(Number(e.target.value) * 100),
+                })
+              }
+            />
+          )}
+          <span className="self-center text-right">
+            {formatUSD(result.tip / 100)}
+          </span>
+        </div>
+        <p>Consumo {formatUSD(result.subtotal / 100)}</p>
+        {expected !== undefined && expected !== result.total && (
+          <p className="text-destructive text-xs">
+            Diferencia con el ticket{" "}
+            {formatUSD((expected - result.total) / 100)}. Revisa los precios y
+            la propina.
+          </p>
+        )}
         {result.shares.map((s, i) => (
           <div key={i} className="flex justify-between gap-2">
             <span className="break-all">
@@ -297,7 +529,7 @@ export function SplitEditor({
         ))}
         {!planSchema.safeParse(plan).success && (
           <p className="text-xs">
-            Completa los nombres sin repetir y asigna cada ítem con su precio.
+            Revisa los nombres, precios y cantidades. Asigna todas las unidades.
           </p>
         )}
         <button

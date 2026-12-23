@@ -46,7 +46,8 @@ export function SplitSummary({
         </button>
       </div>
       <p className="text-muted-foreground text-xs">
-        Consumo {formatUSD(result.subtotal / 100)} · Propina {plan.tip}% (
+        Consumo {formatUSD(result.subtotal / 100)} · Propina{" "}
+        {plan.fixedTip === undefined ? plan.tip + "%" : ""} (
         {formatUSD(result.tip / 100)})
       </p>
       <p className="text-lg font-semibold">

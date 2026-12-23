@@ -43,3 +43,45 @@ it("lee precios por renglón sin duplicar totales ni propina", () => {
     ).map((l) => l.cents),
   ).toEqual([600, 295]);
 });
+import { readTicket } from "./plan";
+it("reparte tres unidades entre dos personas y prorratea una propina fija", () => {
+  const p: Plan = {
+    people,
+    tip: 10,
+    fixedTip: 100,
+    lines: [
+      { name: "Soda", cents: 897, quantity: 3, units: [2, 1, 0], owners: [] },
+    ],
+  };
+  expect(planSchema.safeParse(p).success).toBe(true);
+  expect(distribute(p).shares.map((x) => x.total)).toEqual([665, 332, 0]);
+  expect(distribute({ ...p, fixedTip: 0 }).total).toBe(897);
+  expect(distribute({ ...p, fixedTip: undefined }).total).toBe(987);
+  for (const units of [
+    [1, 1],
+    [2, 2],
+    [1, 1, 0, 1],
+  ])
+    expect(
+      planSchema.safeParse({ ...p, lines: [{ ...p.lines[0], units }] }).success,
+    ).toBe(false);
+});
+it("lee cantidades, refills sin costo y propina fija de una precuenta", () => {
+  const ticket = readTicket(
+    "3 Bebida @2.99 8.97\n2 Refill 0.00 0.00\n1 Plato 813.99 13.39\nSUBTOTAL 22.96\nPropina sugerida 1.00\nTOTAL 23.96",
+  );
+  expect(ticket.lines.map((l) => [l.quantity, l.cents])).toEqual([
+    [3, 897],
+    [1, 1399],
+  ]);
+  expect(ticket.review).toContain(1);
+  expect(ticket.free).toBe(1);
+  expect(ticket.tip).toBe(100);
+  expect(ticket.total).toBe(2396);
+  expect(ticket.subtotal).toBe(2296);
+});
+it("mantiene la cifra leída cuando la corrección no está respaldada por el subtotal", () => {
+  const t = readTicket("1 Plato 13.99 13.39\nSUBTOTAL 14.00");
+  expect(t.lines[0].cents).toBe(1339);
+  expect(t.reconcile).toBe(false);
+});

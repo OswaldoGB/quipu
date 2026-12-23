@@ -27,8 +27,8 @@ export default {
       steps: [
         "En un gasto, activa **Cuenta repartida**. Tú pagaste la cuenta. Añade a quienes participaron y marca como **Invitado** a quien no pagará.",
         "Usa **Leer foto del ticket** o agrega los ítems a mano. La foto se lee en tu dispositivo. Revisa cada precio antes de propina y elimina los cargos repetidos.",
-        "Toca uno o varios nombres por ítem. Los combos se dividen en partes iguales y el consumo de los invitados se distribuye entre quienes pagan.",
-        "Ajusta la propina, toca **Usar total** y verifica el importe contra el ticket antes de guardar.",
+        "Indica la cantidad y el precio unitario. Selecciona nombres o pulsa **Entre todos** para dividir el importe por igual. Usa **Por unidades** para asignar cantidades distintas. El consumo de los invitados se distribuye entre quienes pagan.",
+        "Elige **Porcentaje (%)** o **Monto fijo ($)** para la propina. Revisa las filas marcadas por el lector y toca **Usar total** y verifica el importe contra el ticket antes de guardar.",
         "Abre el gasto para descargar el estado en PNG. Cuando te paguen, despliega el nombre, elige cuenta, categoría y fecha para registrar el ingreso.",
       ],
       tips: ["Para corregir un cobro, abre su ingreso y elimínalo. Antes de cambiar el reparto debes quitar los cobros asociados."],
