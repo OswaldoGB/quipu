@@ -93,3 +93,12 @@ it("muestra la cantidad solo cuando hay varias unidades", () => {
   expect(result.shares[0].items[0].name).toBe("Soda");
   expect(result.shares[1].items[0].name).toBe("2x Soda");
 });
+import { displayCents } from "./plan";
+it("muestra el consumo con propina de cada invitado sin volver a cobrarlo", () => {
+  const { shares } = distribute({
+    people: people.map((p,i)=>({...p,guest:i>0})), tip:10,
+    lines: [{name:"Cena",cents:1000,owners:[1]},{name:"Soda",cents:200,owners:[2]}]
+  });
+  expect(shares.map(displayCents)).toEqual([1320,1100,220]);
+  expect(shares.map(s=>s.total)).toEqual([1320,0,0]);
+});

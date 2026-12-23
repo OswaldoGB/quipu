@@ -109,6 +109,13 @@ export function distribute(p: Plan) {
   });
   return { shares, subtotal, tip, total: subtotal + tip };
 }
+// Guest consumption is informational only. Their collectible total remains zero.
+export function displayCents(share: ReturnType<typeof distribute>["shares"][number]) {
+  return share.guest
+    ? share.items.reduce((sum, item) => sum + item.base + item.tip, 0)
+    : share.total;
+}
+
 // Keep the printed amount as the default. Only suggest alternatives supported by
 // a unit price or another occurrence and a matching printed subtotal.
 export function readTicket(text: string) {

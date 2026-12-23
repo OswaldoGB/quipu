@@ -3,7 +3,7 @@ import { useState } from "react";
 import { prepareReceipt } from "./receipt";
 import { Camera, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { distribute, planSchema, readTicket, type Plan } from "./plan";
+import { distribute, displayCents, planSchema, readTicket, type Plan } from "./plan";
 import { MoneyInput } from "@/components/ui/money-input";
 import type { PurchaseItem } from "../transactions/purchase-items";
 import { formatUSD } from "@/lib/format";
@@ -522,9 +522,11 @@ export function SplitEditor({
           <div key={i} className="flex justify-between gap-2">
             <span className="break-all">
               {s.name}
-              {s.guest ? " · Invitado" : ""}
+              {s.guest ? " · Invitado · No paga" : ""}
             </span>
-            <strong>{formatUSD(s.total / 100)}</strong>
+            <strong className={s.guest ? "bg-background/70 text-muted-foreground rounded-md px-2" : undefined}>
+              {formatUSD(displayCents(s) / 100)}
+            </strong>
           </div>
         ))}
         {!planSchema.safeParse(plan).success && (

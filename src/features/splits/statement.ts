@@ -1,4 +1,4 @@
-import { type Plan, distribute } from "./plan";
+import { type Plan, distribute, displayCents } from "./plan";
 const usd = (n: number) => "$" + (n / 100).toFixed(2);
 export function statement(
   plan: Plan,
@@ -72,7 +72,7 @@ export function statement(
       i === 0
         ? "ANFITRIÓN"
         : s.guest
-          ? "INVITADO"
+          ? "INVITADO · NO PAGA"
           : paid.has(i)
             ? "PAGADO"
             : s.total
@@ -85,7 +85,8 @@ export function statement(
       true,
       true,
     );
-    text(usd(s.total), 1015, y + 37, 31, purple, true, true);
+    if (s.guest) rect(840, y + 6, 191, 42, "#eeedf3", 12);
+    text(usd(displayCents(s)), 1015, y + 37, 31, s.guest ? "#68657a" : purple, true, true, 160);
     let row = y + 74;
     for (const l of s.items) {
       text(l.name, 57, row, 25, muted, false, false, 465);

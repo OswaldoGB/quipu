@@ -4,7 +4,7 @@ import { Download } from "lucide-react";
 import { ActionForm } from "../projects/components/action-form";
 import { FormSelect } from "@/components/ui/form-select";
 import { formatUSD } from "@/lib/format";
-import { distribute, type Plan } from "./plan";
+import { distribute, displayCents, type Plan } from "./plan";
 import { collectShare } from "./actions";
 import { statement } from "./statement";
 type Entry = { id: string; name: string };
@@ -59,14 +59,16 @@ export function SplitSummary({
           <details key={i} className="min-w-0 border-t pt-3">
             <summary className="cursor-pointer text-sm">
               <strong className="break-all">{s.name}</strong> ·{" "}
-              {formatUSD(s.total / 100)}{" "}
+              <span className={s.guest ? "bg-muted text-muted-foreground rounded-md px-2 py-1" : undefined}>
+                {formatUSD(displayCents(s) / 100)}
+              </span>{" "}
               <span
                 className={payment ? "text-income" : "text-muted-foreground"}
               >
                 {i === 0
                   ? "Tu parte"
                   : s.guest
-                    ? "Invitado"
+                    ? "Invitado · No paga"
                     : payment
                       ? "Pagó · " + payment.date
                       : s.total
