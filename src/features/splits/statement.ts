@@ -7,11 +7,14 @@ export function statement(
 ) {
   const { shares, subtotal, tip, total } = distribute(plan);
   const canvas = document.createElement("canvas");
-  canvas.width = 1080;
+  const rowHeight = 36;
+  const gap = 10;
+  const blockHeight = (share: (typeof shares)[number]) =>
+    65 + rowHeight * (share.items.length + Number(!!share.gift));
   const height =
-    435 +
+    310 +
     shares.reduce(
-      (n, s) => n + 115 + 45 * (s.items.length + Number(!!s.gift)),
+      (n, s) => n + blockHeight(s) + gap,
       0,
     );
   const scale = Math.min(1, 14000 / height);
@@ -51,20 +54,20 @@ export function statement(
     ctx.fillText(str, x, y, width);
   }
   rect(0, 0, 1080, height, "#f5f3fa");
-  rect(0, 0, 1080, 214, ink);
+  rect(0, 0, 1080, 165, ink);
   rect(0, 0, 1080, 10, "#e69565");
-  text("QUIPU    /    CUENTA REPARTIDA", 55, 68, 24, "#f5b48d", true);
-  text(tx.date, 1020, 68, 24, "white", false, true);
-  text(tx.description || "Cuenta compartida", 55, 139, 44, "white", true);
-  text("CONSUMO", 57, 195, 20, "#d8cee9", true);
-  text("PRECIO", 650, 195, 20, "#d8cee9", true, true);
-  text("PROPINA", 824, 195, 20, "#d8cee9", true, true);
-  text("TOTAL", 1015, 195, 20, "#d8cee9", true, true);
-  let y = 234;
+  text("QUIPU    /    CUENTA REPARTIDA", 55, 48, 24, "#f5b48d", true);
+  text(tx.date, 1020, 48, 24, "white", false, true);
+  text(tx.description || "Cuenta compartida", 55, 102, 40, "white", true);
+  text("CONSUMO", 57, 146, 20, "#d8cee9", true);
+  text("PRECIO", 650, 146, 20, "#d8cee9", true, true);
+  text("PROPINA", 824, 146, 20, "#d8cee9", true, true);
+  text("TOTAL", 1015, 146, 20, "#d8cee9", true, true);
+  let y = 177;
   shares.forEach((s, i) => {
-    const h = 100 + 45 * (s.items.length + Number(!!s.gift));
+    const h = blockHeight(s);
     rect(32, y, 1016, h, "white", 22);
-    text(s.name, 57, y + 48, 32, ink, true, false, 475);
+    text(s.name, 57, y + 37, 32, ink, true, false, 475);
     text(
       i === 0
         ? "ANFITRIÓN"
@@ -76,28 +79,28 @@ export function statement(
               ? "POR PAGAR"
               : "SIN CONSUMO",
       818,
-      y + 46,
+      y + 36,
       20,
       paid.has(i) ? "#12775c" : muted,
       true,
       true,
     );
-    text(usd(s.total), 1015, y + 48, 31, purple, true, true);
-    let row = y + 96;
+    text(usd(s.total), 1015, y + 37, 31, purple, true, true);
+    let row = y + 74;
     for (const l of s.items) {
-      text(l.name, 57, row, 25, muted, false, false, 440);
+      text(l.name, 57, row, 25, muted, false, false, 465);
       text(usd(l.base), 650, row, 25, ink, false, true);
       text(usd(l.tip), 824, row, 25, ink, false, true);
       text(usd(l.base + l.tip), 1015, row, 25, ink, false, true);
-      row += 45;
+      row += rowHeight;
     }
     if (s.gift) {
       text("Invitación compartida", 57, row, 25, muted);
       text(usd(s.gift), 1015, row, 25, ink, false, true);
     }
-    y += h + 15;
+    y += h + gap;
   });
-  rect(32, y, 1016, 155, purple, 22);
+  rect(32, y, 1016, 113, purple, 22);
   text(
     "Consumo " +
       usd(subtotal) +
@@ -105,12 +108,12 @@ export function statement(
       (plan.fixedTip === undefined ? plan.tip + "%  " : "") +
       usd(tip),
     60,
-    y + 51,
+    y + 38,
     25,
     "white",
   );
-  text("Total de la cuenta", 60, y + 114, 34, "white", true);
-  text(usd(total), 1015, y + 114, 43, "white", true, true);
+  text("Total de la cuenta", 60, y + 88, 34, "white", true);
+  text(usd(total), 1015, y + 88, 43, "white", true, true);
   canvas.toBlob((blob) => {
     if (!blob) return;
     const a = document.createElement("a");

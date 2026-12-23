@@ -85,3 +85,11 @@ it("mantiene la cifra leída cuando la corrección no está respaldada por el su
   expect(t.lines[0].cents).toBe(1339);
   expect(t.reconcile).toBe(false);
 });
+it("muestra la cantidad solo cuando hay varias unidades", () => {
+  const result = distribute({
+    people, tip: 0,
+    lines: [{ name: "Soda", quantity: 3, units: [1, 2, 0], cents: 897, owners: [] }],
+  });
+  expect(result.shares[0].items[0].name).toBe("Soda");
+  expect(result.shares[1].items[0].name).toBe("2x Soda");
+});

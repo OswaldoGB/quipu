@@ -87,11 +87,8 @@ export function distribute(p: Plan) {
           Math.round((extra * assigned) / (quantity || 1))
         : part(extra, owners.length, owners.length - 1 - i);
       assigned += count;
-      const label = line.units
-        ? count + " � "
-        : quantity > 1
-          ? quantity + " � "
-          : "";
+      const units = line.units ? count : quantity;
+      const label = units > 1 ? units + "x " : "";
       shares[id].items.push({
         name:
           label +
