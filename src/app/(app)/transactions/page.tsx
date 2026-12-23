@@ -471,6 +471,7 @@ export default async function TransactionsPage({
                               type={item.type}
                               label={item.isProvision ? "Provisión" : undefined}
                             />
+                            {item.split_plan != null && <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-xs">Repartida</span>}
                             <PaymentMethodBadge
                               transactionType={item.type}
                               method={

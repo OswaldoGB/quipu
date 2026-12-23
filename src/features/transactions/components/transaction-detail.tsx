@@ -1,3 +1,5 @@
+import { SplitSummary } from "@/features/splits/summary";
+import { planSchema } from "@/features/splits/plan";
 import { PurchasePaymentDialog } from "@/features/accounts/components/purchase-payment-dialog";
 import { getPurchasePaymentOptions } from "@/features/accounts/queries";
 import { readPurchaseItems, purchaseTotalCents } from "../purchase-items";
@@ -39,6 +41,7 @@ export async function TransactionDetail({
   ]);
   if (!result?.transaction) notFound();
   const transaction = result.transaction;
+  const plan = planSchema.safeParse(transaction.split_plan).data;
   const purchaseItems = readPurchaseItems(transaction.purchase_items);
   const repayment =
     transaction.type === "loan_repayment" && result.loan
@@ -293,6 +296,7 @@ export async function TransactionDetail({
           </div>
         )}
       </section>
+      {plan && <SplitSummary plan={plan} transaction={transaction} accounts={options.accounts.filter(a=>!a.is_archived && a.type!=="credit_card")} categories={options.categories.filter(c=>!c.is_archived && c.type==="income")} today={options.today} canEdit={result.canEdit} paid={result.paid}/>}
       <TransactionTravelSource
         source={result.travelSource}
         canViewProjects={result.canViewProjects}

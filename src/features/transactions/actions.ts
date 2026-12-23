@@ -2,6 +2,7 @@
 
 import { confirmSaved } from "@/lib/save-confirmation";
 
+import { planSchema, distribute } from "@/features/splits/plan";
 import { z } from "zod";
 
 import { revalidatePath } from "next/cache";
@@ -22,6 +23,9 @@ export async function loadTransferBalances() {
   return Object.fromEntries(data.map(({ account_id, balance }) => [account_id, Number(balance)]));
 }
 
+function parsePlan(raw:string) {
+  try { return JSON.parse(raw); } catch { return null; }
+}
 export async function saveTransaction(
   _: FormState,
   formData: FormData,
@@ -189,6 +193,16 @@ export async function saveTransaction(
     if (validatedItems.data.length && validatedItems.data.reduce((sum, item) => sum + purchaseTotalCents(item), 0) !== Math.round(values.amount * 100))
       return { error: "Para prestar el 100 %, el desglose debe sumar el monto de la compra. Revisa los ítems en Más opciones." };
   }
+  let split = null;
+  if (formData.has("split_plan")) {
+    if (values.type !== "expense" || asLoan || staged) return {error:"El reparto requiere un gasto sin préstamo ni programación."};
+    const plan = planSchema.safeParse(parsePlan(String(formData.get("split_plan"))));
+    if (!plan.success) return {error:"Completa los nombres sin repetir, los precios y la asignación de cada ítem."};
+    const summary = distribute(plan.data);
+    if(summary.total !== Math.round(values.amount*100)) return {error:"El monto debe coincidir con el reparto. Usa el total con propina."};
+    split = {...plan.data, shares:summary.shares};
+  }
+  const savedValues = {...values, split_plan:split};
   const result = asLoan && person.success
     ? await supabase.rpc("create_purchase_as_loan", {
         p_purchase: values,
@@ -198,7 +212,7 @@ export async function saveTransaction(
     : id
     ? await supabase
         .from("transactions")
-        .update(values)
+        .update(savedValues)
         .eq("id", id)
         .eq("household_id", profile.household_id)
         .select("id")
@@ -206,7 +220,7 @@ export async function saveTransaction(
     : await supabase
         .from("transactions")
         .insert({
-          ...values,
+          ...savedValues,
           household_id: profile.household_id,
           created_by: profile.id,
           status: "posted",
@@ -250,6 +264,8 @@ export async function deleteTransaction(formData: FormData) {
     throw new Error(
       "Corrige el pago completo desde el historial de la tarjeta.",
     );
+  const payments = await supabase.from("transactions").select("id").eq("household_id", profile.household_id).eq("split_source", parsed.data).limit(1);
+  if (payments.error || payments.data.length) throw new Error("Comprueba y elimina primero los cobros del reparto.");
   const linked = await supabase.rpc("assert_loan_purchases_removable", {
     p_ids: [parsed.data],
   });
@@ -382,6 +398,8 @@ export async function bulkTransactions(
     return { ok: `${ids.data.length} movimientos recategorizados.` };
   }
 
+  const linkedPayments = await supabase.from("transactions").select("id").eq("household_id", profile.household_id).in("split_source", ids.data).limit(1);
+  if (linkedPayments.error || linkedPayments.data.length) return {error:"Comprueba y elimina primero los cobros del reparto."};
   const financed = await supabase.rpc("assert_transactions_unfinanced", {
     p_ids: ids.data,
   });

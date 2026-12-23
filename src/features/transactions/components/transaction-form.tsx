@@ -1,5 +1,7 @@
 "use client";
 
+import { SplitEditor } from "@/features/splits/editor";
+import { planSchema } from "@/features/splits/plan";
 import { toast } from "sonner";
 import { uploadReceipt, validateReceipt } from "@/features/attachments/upload";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -85,6 +87,7 @@ export function TransactionForm({
     undefined,
   );
   const formRef = useRef<HTMLFormElement>(null);
+  const [split, setSplit] = useState(Boolean(transaction?.split_plan));
   const [asLoan, setAsLoan] = useState(false);
   const [staged, setStaged] = useState(false);
   const [person, setPerson] = useState("");
@@ -268,6 +271,7 @@ export function TransactionForm({
             onValueChange={(value) => {
               setType(value as typeof type);
               setAsLoan(false);
+              setSplit(false);
               setStaged(false);
               setPerson("");
               setCategoryId("");
@@ -467,7 +471,30 @@ export function TransactionForm({
           <p className="text-destructive text-xs">{error("description")}</p>
         )}
       </div>
-      {!transaction && type === "expense" && options.loanPeople && (
+      {type === "expense" && !asLoan && !staged && (
+        <div className="rounded-xl border px-3 py-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              className="accent-primary size-4"
+              checked={split}
+              onChange={(e) => setSplit(e.target.checked)}
+            />
+            Cuenta repartida
+          </label>
+          {split && (
+            <SplitEditor
+              initial={planSchema.safeParse(transaction?.split_plan).data}
+              existing={readPurchaseItems(transaction?.purchase_items)}
+              onTotal={(cents) => {
+                if (amountRef.current)
+                  amountRef.current.value = (cents / 100).toFixed(2);
+              }}
+            />
+          )}
+        </div>
+      )}
+      {!split && !transaction && type === "expense" && options.loanPeople && (
         <div className="has-checked:border-primary/50 has-checked:bg-primary/5 rounded-xl border px-3 py-2">
           <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
             <input
@@ -537,10 +564,11 @@ export function TransactionForm({
         <summary className="hover:bg-muted cursor-pointer rounded-xl px-3 py-2 text-sm font-medium">
           Más opciones
           <span className="text-muted-foreground ml-2 text-xs font-normal">
-            {type === "expense" ? "Ítems, lugar, " : ""}proyecto, notas y
+            {type === "expense" ? (split ? "Lugar, " : "Ítems, lugar, ") : ""}proyecto, notas y
             comprobante
             {!transaction &&
               !asLoan &&
+              !split &&
               type === "expense" &&
               source?.type === "credit_card" &&
               options.canStagePurchases &&
@@ -586,6 +614,7 @@ export function TransactionForm({
           {quick && <input type="hidden" name="notes" value="" />}
           {!transaction &&
             !asLoan &&
+            !split &&
             !quick &&
             type === "expense" &&
             options.canStagePurchases &&
@@ -614,14 +643,16 @@ export function TransactionForm({
                   className={field}
                 />
               </label>
-              <PurchaseItemsFields
-                initial={readPurchaseItems(transaction?.purchase_items)}
-                onUseTotal={(totalCents) => {
-                  if (!amountRef.current) return;
-                  amountRef.current.value = (totalCents / 100).toFixed(2);
-                  toast.success("El monto del movimiento se actualizó.");
-                }}
-              />
+              <div hidden={split}>
+                <PurchaseItemsFields
+                  initial={readPurchaseItems(transaction?.purchase_items)}
+                  onUseTotal={(totalCents) => {
+                    if (!amountRef.current) return;
+                    amountRef.current.value = (totalCents / 100).toFixed(2);
+                    toast.success("El monto del movimiento se actualizó.");
+                  }}
+                />
+              </div>
             </>
           )}
           {!quick && (

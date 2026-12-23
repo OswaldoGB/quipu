@@ -235,6 +235,7 @@ export async function getTransaction(id: string) {
     repaymentItems,
     loanItems,
     provision,
+    payments,
   ] = await Promise.all([
     data?.loan_id
       ? supabase
@@ -292,8 +293,10 @@ export async function getTransaction(id: string) {
     data?.type === "goal_contribution"
       ? supabase.rpc("movement_provision_source", { p_transaction_id: data.id }).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
+    data?.split_plan ? supabase.from("transactions").select("id,split_member,date").eq("household_id", profile.household_id).eq("split_source",id) : {data:[],error:null},
   ]);
   if (
+    payments.error ||
     loan.error ||
     shoppingList.error ||
     shoppingItem.error ||
@@ -306,6 +309,7 @@ export async function getTransaction(id: string) {
     throw new Error("No se pudo cargar el origen del movimiento.");
   return {
     transaction: data,
+    paid: payments.data ?? [],
     provision: provision.data,
     loan: loan.data,
     repaymentItems: repaymentItems.data ?? [],

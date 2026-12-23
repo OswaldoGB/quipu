@@ -1844,6 +1844,10 @@ export type Database = {
       transactions: {
         Row: {
           staged_at_creation: boolean;
+          split_plan: Json | null;
+          split_source: string | null;
+          split_member: number | null;
+
           purchase_place: string | null
           purchase_items: Json
           account_id: string | null;
@@ -1870,6 +1874,10 @@ export type Database = {
         };
         Insert: {
           staged_at_creation?: boolean;
+          split_plan?: Json | null;
+          split_source?: string | null;
+          split_member?: number | null;
+
           purchase_place?: string | null
           purchase_items?: Json
           account_id?: string | null;
@@ -1896,6 +1904,10 @@ export type Database = {
         };
         Update: {
           staged_at_creation?: boolean;
+          split_plan?: Json | null;
+          split_source?: string | null;
+          split_member?: number | null;
+
           purchase_place?: string | null
           purchase_items?: Json
           account_id?: string | null;

@@ -420,7 +420,8 @@ export async function editLoanRepayment(_: FormState, form: FormData): Promise<F
   const items = [...form.entries()].filter(([key]) => key.startsWith("item:")).map(([key, value]) => ({
     loan_item_id: key.slice(5), amount_cents: Math.round(Number(value) * 100),
   }));
-  const selection = items.length ? repaymentSelection.safeParse(items) : null;
+  const selection = items.length ? repaymentSelection.safeParse(items.filter(i => i.amount_cents !== 0)) : null;
+  if (items.length && !items.some(i => i.amount_cents > 0)) return { error: "Asigna un importe a algún ítem." };
   if (!parsed.success || !notes.success || selection?.success === false) return { error: "Revisa la fecha, la cuenta y los importes." };
   const v = parsed.data;
   const { error } = await supabase.rpc("edit_loan_repayment", {
@@ -545,10 +546,20 @@ export async function getLoanRepaymentHistory(loanId: string) {
     .order("date", { ascending: false })
     .order("created_at", { ascending: false });
   if (error) throw new Error("No se pudieron cargar los abonos.");
-  const references = await supabase.rpc("loan_reference_items", { p_loan_id: id });
+  const [references, direct] = await Promise.all([
+    supabase.rpc("loan_reference_items", { p_loan_id: id }),
+    supabase.from("loan_purchase_items").select("id,name,quantity,unit_cents").eq("loan_id", id)
+  ]);
+  if (direct.error) throw new Error("No se pudieron cargar los ítems.");
+  const available = direct.data.map(i => ({
+    id: i.id, name: i.name,
+    pending: Math.round(i.quantity * i.unit_cents) - data.flatMap(p => p.loan_item_repayments)
+      .filter(line => line.loan_item_id === i.id).reduce((s,l) => s+l.amount_cents,0)
+  }));
   if (references.error) throw new Error("No se pudo cargar el desglose de los abonos.");
   const itemPayments = new Map<string, (typeof data)[number]["loan_item_repayments"]>();
   for (const item of references.data) {
+    available.push({id:item.id,name:item.name,pending:item.pendingCents});
     for (const payment of item.payments) {
       const lines = itemPayments.get(payment.transactionId) ?? [];
       lines.push({ loan_item_id: item.id, amount_cents: payment.cents, loan_purchase_items: { name: item.name } });
@@ -557,6 +568,7 @@ export async function getLoanRepaymentHistory(loanId: string) {
   }
   return data.map((payment) => ({
     ...payment,
+    available,
     editable: payment.status === "posted" && (profile.role === "admin" || payment.created_by === profile.id),
     loan_item_repayments: [...payment.loan_item_repayments, ...(itemPayments.get(payment.id) ?? [])],
   }));
