@@ -10,9 +10,9 @@ export async function inbox() {
     supabase
       .from("bank_captures")
       .select(
-        "id,evidence,bank,peer_bank,source,kind,cents,last4,merchant,occurred,clock",
+        "id,shared_card,evidence,bank,peer_bank,source,kind,cents,last4,merchant,occurred,clock",
       )
-      .eq("owner_id", profile.id);
+      .eq("household_id", profile.household_id);
   const { data, error } = await base()
     .eq("state", "pending")
     .order("received_at", { ascending: false });
@@ -49,6 +49,7 @@ export async function inbox() {
     ...c,
     notices: Object.entries(byId.get(c.id) ?? {}).map(([channel, v]) => ({
       channel,
+      sender: v.sender,
       clock: v.clock,
       occurred: v.occurred,
       merchant: v.merchant,
@@ -69,4 +70,15 @@ export async function inbox() {
         ? "Hay otra captura similar"
         : "",
   }));
+}
+
+export async function sharingSettings() {
+  const { supabase, profile, permissions } =
+    await requireModule("transactions");
+  if (!canAccess(profile.role, permissions, "transactions", "edit")) return [];
+  const { data, error } = await supabase
+    .from("capture_sharing")
+    .select("account_id")
+    .eq("owner_id", profile.id);
+  return error ? null : data.map((s) => s.account_id);
 }
