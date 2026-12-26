@@ -44,23 +44,3 @@ export async function reconcileCapture(id: string, movement: string | null) {
   revalidatePath("/transactions");
   return !error;
 }
-
-export async function setCaptureSharing(accountId: string, enabled: boolean) {
-  const { supabase, profile } = await requireModule("transactions", "edit");
-  const { error } = enabled
-    ? await supabase
-        .from("capture_sharing")
-        .insert({
-          account_id: accountId,
-          owner_id: profile.id,
-          household_id: profile.household_id,
-        })
-    : await supabase
-        .from("capture_sharing")
-        .delete()
-        .eq("account_id", accountId)
-        .eq("owner_id", profile.id);
-  if (error && error.code !== "23505") return false;
-  revalidatePath("/transactions");
-  return true;
-}

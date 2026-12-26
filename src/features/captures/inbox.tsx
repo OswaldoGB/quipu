@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { setCaptureSharing } from "./actions";
 import { useRouter } from "next/navigation";
 import { Inbox, Settings2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -192,11 +191,9 @@ function Connection({ channel }: { channel: "android" | "gmail" }) {
   );
 }
 export function CaptureInbox({
-  sharing,
   rows,
   options,
 }: {
-  sharing: string[] | null;
   rows: Row[] | null;
   options: Awaited<ReturnType<typeof getTransactionOptions>>;
 }) {
@@ -233,13 +230,7 @@ export function CaptureInbox({
     return () => document.removeEventListener("visibilitychange", refresh);
   }, [router]);
   useEffect(() => {
-    if (
-      !rows ||
-      current ||
-      settings ||
-      (!sharing?.length && !rows.some((r) => r.shared_card))
-    )
-      return;
+    if (!rows || current || settings || options.members.length < 2) return;
     const timer = setInterval(async () => {
       if (
         document.visibilityState !== "visible" ||
@@ -264,7 +255,7 @@ export function CaptureInbox({
         router.refresh();
     }, 20000);
     return () => clearInterval(timer);
-  }, [current, settings, rows, router, sharing]);
+  }, [current, settings, rows, router, options.members.length]);
   function reconcile(tx: string | null) {
     if (
       !current ||
@@ -384,78 +375,15 @@ export function CaptureInbox({
           <DialogHeader>
             <DialogTitle>Conectar alertas bancarias</DialogTitle>
             <DialogDescription>
-              Las claves son personales. Las capturas quedan privadas salvo las
-              compras que decidas compartir. Solo afectan saldos al confirmar.
+              Cada persona usa su propia clave. Las compras identificadas con
+              una tarjeta o extensión de Billetera aparecen automáticamente para
+              quienes pueden editar Movimientos en el hogar. Los avisos de
+              transferencias y las compras sin coincidencia única son privados.
+              Solo se actualizan los saldos al confirmar.
             </DialogDescription>
           </DialogHeader>
           {settings && (
             <>
-              <section className="space-y-2 rounded-xl border p-3 text-sm">
-                <strong>Compartir compras con el hogar</strong>
-                <p className="text-muted-foreground text-xs">
-                  Cada persona activa las tarjetas que usa. Los nuevos avisos de
-                  la titular y sus extensiones se compartirán con quienes puedan
-                  editar Movimientos. Cualquiera podrá confirmar o descartar.
-                  Desactivar solo afecta avisos futuros.
-                </p>
-                {sharing === null ? (
-                  <p>No se pudieron cargar tus preferencias.</p>
-                ) : (
-                  options.accounts
-                    .filter((a) => a.type === "credit_card" && !a.is_archived)
-                    .map((a) => {
-                      const enabled = sharing.includes(a.id);
-                      const tails = [
-                        a.card_last_four,
-                        a.extension_last_four,
-                      ].filter(Boolean);
-                      return (
-                        <button
-                          key={a.id}
-                          type="button"
-                          role="switch"
-                          aria-checked={enabled}
-                          className="bg-muted flex w-full items-center justify-between gap-2 rounded-lg p-3 text-left disabled:opacity-60"
-                          disabled={busy || (!enabled && !tails.length)}
-                          onClick={() =>
-                            start(async () => {
-                              try {
-                                if (!(await setCaptureSharing(a.id, !enabled)))
-                                  throw Error();
-                                toast.success(
-                                  enabled
-                                    ? "Próximos avisos privados."
-                                    : "Próximas compras compartidas.",
-                                );
-                                router.refresh();
-                              } catch {
-                                toast.error(
-                                  "No se pudo guardar la preferencia.",
-                                );
-                              }
-                            })
-                          }
-                        >
-                          <span>
-                            {a.name}
-                            <span className="text-muted-foreground block text-xs">
-                              {tails.length
-                                ? tails.map((t) => "••" + t).join(" · ")
-                                : "Configura la terminación en Billetera"}
-                            </span>
-                          </span>
-                          <span
-                            className={
-                              enabled ? "text-income" : "text-muted-foreground"
-                            }
-                          >
-                            {enabled ? "Compartida" : "Privada"}
-                          </span>
-                        </button>
-                      );
-                    })
-                )}
-              </section>
               <Connection channel="gmail" />
               <Connection channel="android" />
             </>

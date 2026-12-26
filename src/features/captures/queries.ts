@@ -71,14 +71,3 @@ export async function inbox() {
         : "",
   }));
 }
-
-export async function sharingSettings() {
-  const { supabase, profile, permissions } =
-    await requireModule("transactions");
-  if (!canAccess(profile.role, permissions, "transactions", "edit")) return [];
-  const { data, error } = await supabase
-    .from("capture_sharing")
-    .select("account_id")
-    .eq("owner_id", profile.id);
-  return error ? null : data.map((s) => s.account_id);
-}
