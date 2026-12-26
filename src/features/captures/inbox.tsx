@@ -13,12 +13,26 @@ import {
 import { TransactionForm } from "../transactions/components/transaction-form";
 import type { getTransactionOptions } from "../transactions/queries";
 import type { Capture } from "./parse";
-import { configureCapture, discardCapture } from "./actions";
+import { configureCapture, discardCapture, reconcileCapture } from "./actions";
 import { formatUSD } from "@/lib/format";
 import { resolveAccount } from "./defaults";
 import { ActionForm } from "../projects/components/action-form";
 import { collectShare } from "../splits/actions";
 type Row = Capture & {
+  notices?: {
+    channel: string;
+    clock: string;
+    occurred: string;
+    merchant: string;
+    bank: string;
+  }[];
+  existing?: {
+    movement: string;
+    title: string;
+    place: string | null;
+    account_name: string;
+    same_shop: boolean | null;
+  }[];
   pairShares?: Row["shares"];
   shares?: {
     source_id: string;
@@ -204,6 +218,29 @@ export function CaptureInbox({
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);
   }, [router]);
+  function reconcile(tx: string | null) {
+    if (
+      !current ||
+      !window.confirm(
+        tx
+          ? "¿Vincular los avisos al gasto seleccionado sin modificar su saldo?"
+          : "¿Revisar cada aviso por separado?",
+      )
+    )
+      return;
+    start(async () => {
+      try {
+        if (!(await reconcileCapture(current.id, tx))) throw Error();
+        select(undefined);
+        router.refresh();
+        toast.success(
+          tx ? "Vinculado sin crear otro gasto." : "Avisos separados.",
+        );
+      } catch {
+        toast.error("No se pudo actualizar. Recarga la bandeja.");
+      }
+    });
+  }
   const match = current && resolveAccount(current, options.accounts);
   const peer = current?.pair?.bank ?? current?.peer_bank;
   const other =
@@ -257,6 +294,19 @@ export function CaptureInbox({
                     {r.pair ? "Salida y recepción · " : ""}
                     {label(r)}
                   </span>
+                  {(r.notices?.length ?? 0) > 1 && (
+                    <span className="text-income block text-xs">
+                      {r.notices?.length} avisos unificados ·{" "}
+                      {r.notices
+                        ?.map((n) => n.channel.toUpperCase())
+                        .join(" · ")}
+                    </span>
+                  )}
+                  {!!r.existing?.length && (
+                    <span className="text-warning block text-xs">
+                      Posible gasto ya registrado
+                    </span>
+                  )}
                   {r.shares?.length ? (
                     <span className="text-primary block text-xs">
                       Posible cobro de cuenta repartida
@@ -312,6 +362,66 @@ export function CaptureInbox({
                   {label(current)} · {formatUSD(current.cents / 100)}
                 </DialogDescription>
               </DialogHeader>
+              {current.notices && current.notices.length > 1 && (
+                <details className="rounded-xl border p-3 text-sm">
+                  <summary className="text-income cursor-pointer font-semibold">
+                    {current.notices.length} avisos unificados ·{" "}
+                    {current.notices
+                      .map((n) => n.channel.toUpperCase())
+                      .join(" · ")}
+                  </summary>
+                  {current.notices.map((n) => (
+                    <div className="my-2 text-xs" key={n.channel}>
+                      <strong>{n.channel.toUpperCase()}</strong> · {n.occurred}{" "}
+                      · {n.clock}
+                      <p>{n.merchant}</p>
+                    </div>
+                  ))}
+                  {current.kind === "purchase" && (
+                    <button
+                      className={button}
+                      disabled={busy}
+                      onClick={() => reconcile(null)}
+                    >
+                      Son compras distintas · Separar
+                    </button>
+                  )}
+                </details>
+              )}
+              {!!current.existing?.length && (
+                <section className="rounded-xl border p-3 text-sm">
+                  <strong>¿Ya registraste esta compra?</strong>
+                  <p className="text-muted-foreground text-xs">
+                    Coinciden tarjeta, fecha e importe. Vincular conserva el
+                    gasto original sin volver a descontarlo.
+                  </p>
+                  {current.existing.map((e) => (
+                    <div
+                      key={e.movement}
+                      className="mt-2 flex items-center justify-between gap-2 border-t pt-2"
+                    >
+                      <div className="min-w-0 break-words">
+                        {e.title}
+                        <p className="text-muted-foreground text-xs">
+                          {e.account_name} · {formatUSD(current.cents / 100)}
+                          {e.same_shop
+                            ? " · Mismo comercio"
+                            : e.place
+                              ? " · " + e.place
+                              : ""}
+                        </p>
+                      </div>
+                      <button
+                        disabled={busy}
+                        className={button}
+                        onClick={() => reconcile(e.movement)}
+                      >
+                        Vincular
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              )}
               <div className="bg-muted flex items-center justify-between gap-2 rounded-xl p-3 text-xs">
                 <div>
                   {current.pair && (

@@ -35,3 +35,12 @@ export async function discardCapture(id: string) {
   revalidatePath("/transactions");
   return !error;
 }
+
+export async function reconcileCapture(id: string, movement: string | null) {
+  const { supabase } = await requireModule("transactions", "edit");
+  const { error } = movement
+    ? await supabase.rpc("link_capture", { p_id: id, p_tx: movement })
+    : await supabase.rpc("separate_capture", { p_id: id });
+  revalidatePath("/transactions");
+  return !error;
+}
