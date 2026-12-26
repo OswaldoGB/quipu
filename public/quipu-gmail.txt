@@ -1,0 +1,48 @@
+// Quipu · proyecto privado de Apps Script. La clave va en Propiedades del script, nunca aquí.
+const senders = ["canalesdigitales@notificacionesbancoagricola.com","notificaciones@bancocuscatlan.com","info@baccredomatic.com"];
+function instalar(){
+  revisar();
+  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==="revisar").forEach(t=>ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("revisar").timeBased().everyMinutes(5).create();
+}
+function cuerpo(part){
+  if(part.filename)return "";
+  if(part.parts){
+    const html=part.parts.find(p=>p.mimeType==="text/html");
+    return html?cuerpo(html):part.parts.map(cuerpo).join(" ");
+  }
+  if(!/^text\/(html|plain)$/.test(part.mimeType)||!part.body.data)return "";
+  const text=Utilities.newBlob(Utilities.base64DecodeWebSafe(part.body.data)).getDataAsString("UTF-8");
+  return text.replace(/<style[^>]*>[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&aacute;/gi,"á").replace(/&eacute;/gi,"é").replace(/&iacute;/gi,"í").replace(/&amp;/gi,"&").replace(/\s+/g," ");
+}
+function extracto(sender,text){
+  if(/\b(OTP|PIN|CVV|rechazada|denegada|declinada|no aprobada|reversada)\b/i.test(text))return "";
+  if(sender===senders[0])return (text.match(/tarjeta de cr[eé]dito\s+\d{4}\s+ha realizado una compra por USD\s*[\d.,]+\s+en\s+.{1,120}?\s*Fecha\/Hora:\s*\d{2}\/\d{2}\/\d{4} \d\d:\d\d:\d\d/i)||[])[0]||"";
+  if(sender===senders[1])return (text.match(/compra con su tarjeta .{1,80}?CUSCATL[AÁ]N\s+[x*]+\d{4}\s+por USD\s*[\d.,]+ en .{1,120}? el d[ií]a \d{4}-\d\d-\d\d \d{1,2}:\d\d/i)||[])[0]||"";
+  const card=text.match(/terminada en\s*(\d{4})\b/i);
+  const row=text.match(/Comercio Monto Fecha y hora .{1,120}? [\d,.]+ \d{4}\/\d\d\/\d\d-\d\d:\d\d:\d\d/i);
+  return card&&row&&/\bAprobada\b/i.test(text)?"Terminada en "+card[1]+" "+row[0]+" Aprobada":"";
+}
+function revisar(){
+  const props=PropertiesService.getScriptProperties(),key=props.getProperty("QUIPU_KEY");
+  if(!key||!/^[a-f0-9]{64}$/.test(key))throw Error("Configura QUIPU_KEY");
+  const now=Date.now(),start=Math.max(now-86400000,Number(props.getProperty("desde")||0)-600000);
+  const q="after:"+Math.floor(start/1000)+" {"+senders.map(s=>"from:"+s).join(" ")+"}";
+  let pageToken;
+  do {
+    const list=Gmail.Users.Messages.list("me",{q:q,maxResults:100,...(pageToken?{pageToken}: {})});
+    for(const ref of list.messages||[]){
+      const msg=Gmail.Users.Messages.get("me",ref.id,{format:"full"});
+      const from=msg.payload.headers.find(h=>h.name.toLowerCase()==="from");
+      const sender=from&&from.value.replace(/^.*<([^>]+)>\s*$/,"$1").trim().toLowerCase();
+      if(!senders.includes(sender))continue;
+      const body=extracto(sender,cuerpo(msg.payload));
+      if(!body||/(?:\d[ -]?){13,19}|\b(c[oó]digo|clave|OTP|PIN|CVV)\b/i.test(body))continue;
+      const r=UrlFetchApp.fetch("https://casa-finanzas-six.vercel.app/api/captures",{method:"post",followRedirects:false,muteHttpExceptions:true,contentType:"text/plain; charset=UTF-8",headers:{Authorization:"Bearer "+key,"X-Quipu-Source":"gmail"},payload:body});
+      if(r.getResponseCode()===422)continue;
+      if(r.getResponseCode()!==204)throw Error("Quipu HTTP "+r.getResponseCode());
+    }
+    pageToken=list.nextPageToken;
+  }while(pageToken);
+  props.setProperty("desde",String(now));
+}

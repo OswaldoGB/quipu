@@ -203,7 +203,13 @@ export async function saveTransaction(
     split = {...plan.data, shares:summary.shares};
   }
   const savedValues = {...values, split_plan:split};
-  const result = asLoan && person.success
+  const capture=formData.get("capture_id");
+  if(capture && (id||typeof capture!=="string"||!transactionIdSchema.safeParse(capture).success||!values.description.trim()))return {error:"Escribe un título para confirmar la captura."};
+  const resolved=capture?await supabase.rpc("resolve_capture",{
+    p_id:String(capture),p_purchase:{...savedValues,staged_at_creation:staged},
+    ...(asLoan&&person.success?{p_person:person.data,p_due:due||undefined}:{})
+  }):null;
+  const result = resolved ? {data:resolved.data?{id:resolved.data}:null,error:resolved.error} : asLoan && person.success
     ? await supabase.rpc("create_purchase_as_loan", {
         p_purchase: values,
         p_person_id: person.data,
@@ -230,7 +236,7 @@ export async function saveTransaction(
         .single();
   if (result.error || !result.data)
     return {
-      error: asLoan ? "No se guardaron la compra ni el préstamo. Revisa la persona y los datos de la compra." : result.error?.message.startsWith("Quita primero")
+      error: capture ? "No se pudo confirmar. Revisa los datos o actualiza la bandeja si ya la confirmaste." : asLoan ? "No se guardaron la compra ni el préstamo. Revisa la persona y los datos de la compra." : result.error?.message.startsWith("Quita primero")
         ? result.error.message
         : "No se pudo guardar el movimiento.",
     };

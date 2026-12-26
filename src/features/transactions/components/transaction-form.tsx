@@ -43,6 +43,7 @@ type Options = {
 export function TransactionForm({
   transaction,
   initialAccountId,
+  capture,
   options,
   quick = false,
   rememberDefaults = false,
@@ -50,6 +51,7 @@ export function TransactionForm({
 }: {
   transaction?: Transaction;
   initialAccountId?: string;
+  capture?: import("@/features/captures/parse").Capture;
   options: Options;
   quick?: boolean;
   rememberDefaults?: boolean;
@@ -95,7 +97,7 @@ export function TransactionForm({
   const [type, setType] = useState<"income" | "expense" | "transfer">(
     transaction?.type === "income" || transaction?.type === "transfer"
       ? transaction.type
-      : "expense",
+      : capture && capture.kind!=="purchase" ? "transfer" : "expense",
   );
   const [balances, setBalances] = useState<Record<string, number>>();
   const [balancesError, setBalancesError] = useState(false);
@@ -118,10 +120,10 @@ export function TransactionForm({
     };
   }, [transferring]);
   const [accountId, setAccountId] = useState(
-    transaction?.account_id ?? initialAccountId ?? "",
+    transaction?.account_id ?? (capture?.kind==="incoming"?"":initialAccountId) ?? "",
   );
   const [destinationId, setDestinationId] = useState(
-    transaction?.destination_account_id ?? "",
+    transaction?.destination_account_id ?? (capture?.kind==="incoming"?initialAccountId:"") ?? "",
   );
   const [categoryId, setCategoryId] = useState(transaction?.category_id ?? "");
   const [methodId, setMethodId] = useState(
@@ -232,6 +234,7 @@ export function TransactionForm({
       className="grid min-w-0 grid-cols-1 gap-3"
       noValidate
     >
+      {capture && <input type="hidden" name="capture_id" value={capture.id} />}
       {transaction && <input type="hidden" name="id" value={transaction.id} />}
       <div
         className={
@@ -253,7 +256,7 @@ export function TransactionForm({
             min="0.01"
             step="0.01"
             required
-            defaultValue={transaction?.amount ?? ""}
+            defaultValue={transaction?.amount ?? (capture?capture.cents/100:"")}
             className={`${field} text-xl font-semibold tabular-nums`}
           />
           {error("amount") && (
@@ -269,6 +272,7 @@ export function TransactionForm({
             name="type"
             value={type}
             onValueChange={(value) => {
+              if(capture?.kind==="incoming"&&type==="transfer"&&value==="income"){setAccountId(destinationId);setDestinationId("");}
               setType(value as typeof type);
               setAsLoan(false);
               setSplit(false);
@@ -293,7 +297,7 @@ export function TransactionForm({
             name="date"
             type="date"
             required
-            defaultValue={transaction?.date ?? options.today}
+            defaultValue={transaction?.date ?? capture?.occurred ?? options.today}
             className={field}
           />
           {error("date") && (
@@ -463,7 +467,7 @@ export function TransactionForm({
           id="transaction-description"
           name="description"
           maxLength={240}
-          defaultValue={transaction?.description ?? ""}
+          defaultValue={transaction?.description ?? capture?.merchant ?? ""}
           placeholder="¿Qué fue?"
           className={field}
         />
@@ -639,7 +643,7 @@ export function TransactionForm({
                 <input
                   name="purchase_place"
                   maxLength={120}
-                  defaultValue={transaction?.purchase_place ?? ""}
+                  defaultValue={transaction?.purchase_place ?? (capture?.kind==="purchase"?capture.merchant:"")}
                   className={field}
                 />
               </label>

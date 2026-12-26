@@ -10,6 +10,9 @@ const PUBLIC_PATHS = [
   "/apple-icon",
   "/sw.js",
   "/api/notifications",
+  "/api/captures",
+  "/quipu-gmail.txt",
+  "/quipu-manifest.txt",
 ];
 
 export const isPublicPath = (pathname: string) =>

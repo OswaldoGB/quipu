@@ -1,0 +1,343 @@
+"use client";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Inbox, Settings2, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { TransactionForm } from "../transactions/components/transaction-form";
+import type { getTransactionOptions } from "../transactions/queries";
+import type { Capture } from "./parse";
+import { configureCapture, discardCapture } from "./actions";
+import { formatUSD } from "@/lib/format";
+type Row = Capture & { duplicate: string };
+const button =
+  "rounded-lg border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50";
+const label = (r: Capture) =>
+  [
+    r.bank,
+    r.last4 ? "••" + r.last4 : "",
+    r.source.toUpperCase(),
+    r.occurred,
+    r.clock,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+function Connection({ channel }: { channel: "android" | "gmail" }) {
+  const [key, set] = useState("");
+  const [saving, start] = useTransition();
+  function change(enable: boolean) {
+    if (
+      !window.confirm(
+        enable
+          ? "Si ya tenías una clave para este canal, dejará de funcionar. ¿Generar clave?"
+          : "¿Desconectar este canal?",
+      )
+    )
+      return;
+    start(async () => {
+      try {
+        set(await configureCapture(channel, enable));
+        toast.success(
+          enable ? "Clave generada. Cópiala ahora." : "Canal desconectado.",
+        );
+      } catch {
+        toast.error("No se pudo actualizar la conexión.");
+      }
+    });
+  }
+  return (
+    <section className="space-y-2 rounded-xl border p-3 text-sm">
+      <strong>
+        {channel === "gmail" ? "Gmail" : "Android · SMS y Google Wallet"}
+      </strong>
+      <div className="flex gap-2">
+        <button
+          className={button}
+          disabled={saving}
+          onClick={() => change(true)}
+        >
+          Generar clave
+        </button>
+        <button
+          className={button}
+          disabled={saving}
+          onClick={() => change(false)}
+        >
+          Revocar
+        </button>
+      </div>
+      {key && (
+        <button
+          className="text-primary underline"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(key);
+              toast.success("Clave copiada.");
+            } catch {
+              window.prompt("Copia la clave", key);
+            }
+          }}
+        >
+          Copiar clave privada antes de cerrar
+        </button>
+      )}
+      {channel === "gmail" ? (
+        <ol className="list-decimal space-y-2 pl-4">
+          <li>
+            Crea un proyecto privado en{" "}
+            <a
+              className="underline"
+              target="_blank"
+              rel="noreferrer"
+              href="https://script.google.com/home"
+            >
+              Apps Script
+            </a>
+            . Pega el{" "}
+            <a
+              className="underline"
+              href="/quipu-gmail.txt"
+              target="_blank"
+              rel="noreferrer"
+            >
+              script de Quipu
+            </a>{" "}
+            en Código.gs.
+          </li>
+          <li>
+            En Configuración activa «Mostrar appsscript.json». Sustituye ese
+            archivo por el{" "}
+            <a
+              className="underline"
+              href="/quipu-manifest.txt"
+              target="_blank"
+              rel="noreferrer"
+            >
+              manifiesto de solo lectura de Gmail
+            </a>
+            . En Configuración añade la propiedad de script{" "}
+            <code>QUIPU_KEY</code> con tu clave.
+          </li>
+          <li>
+            Ejecuta <code>instalar</code> una vez y autoriza la lectura de
+            Gmail. El permiso permite leer el buzón. El script filtra los tres
+            remitentes bancarios y envía solo datos de compras desde las últimas
+            24 horas. Se repite cada cinco minutos.
+          </li>
+        </ol>
+      ) : (
+        <div className="space-y-2">
+          <p>
+            En Tasker crea dos perfiles con una acción HTTP Request POST al
+            enlace de abajo. Activa solo los permisos que uses.
+          </p>
+          <p>
+            <b>SMS recibido</b> · Limita remitentes a los números de tus bancos
+            y MultiMoney. Filtra el texto por compra o Transfer365. Cuerpo{" "}
+            <code>%SMSRB</code> y fuente <code>sms</code>.
+          </p>
+          <p>
+            <b>Notificación</b> · Solo Google Wallet, con acceso a
+            notificaciones. Envía título y texto separados por un espacio{" "}
+            <code>%evtprm2 %evtprm3</code> y fuente <code>wallet</code>. Usa
+            avisos individuales con importe y últimos cuatro dígitos.
+          </p>
+          <p>
+            Excluye códigos, claves y mensajes de acceso. La automatización
+            envía el texto filtrado a Quipu para extraer los datos.
+          </p>
+          <pre className="bg-muted rounded-lg p-2 text-xs break-all whitespace-pre-wrap">
+            {location.origin}/api/captures{"\n"}Authorization: Bearer TU_CLAVE
+            {"\n"}Content-Type: text/plain{"\n"}X-Quipu-Source: sms
+          </pre>
+          <p>
+            Para Wallet sustituye sms por wallet. Una respuesta 204 indica
+            recepción o repetición, 422 indica formato no reconocido.
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+export function CaptureInbox({
+  rows,
+  options,
+}: {
+  rows: Row[] | null;
+  options: Awaited<ReturnType<typeof getTransactionOptions>>;
+}) {
+  const [current, select] = useState<Row>();
+  const [settings, show] = useState(false);
+  const [busy, start] = useTransition();
+  const router = useRouter();
+  useEffect(() => {
+    function refresh() {
+      if (
+        document.visibilityState === "visible" &&
+        !document.querySelector('[role="dialog"]')
+      )
+        router.refresh();
+    }
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [router]);
+  const accounts = options.accounts.filter(
+    (a) =>
+      !a.is_archived &&
+      (current?.last4
+        ? a.type === "credit_card" && a.card_last_four === current.last4
+        : current &&
+          a.type !== "credit_card" &&
+          a.name.toLowerCase().includes(current.bank.toLowerCase())),
+  );
+  return (
+    <>
+      <div className="bg-card rounded-xl border">
+        <div className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
+          <span className="flex items-center gap-2 font-medium">
+            <Inbox size={17} />
+            Por revisar{" "}
+            <span className="bg-primary/15 text-primary rounded-full px-2">
+              {rows?.length ?? "—"}
+            </span>
+          </span>
+          <div className="flex gap-1">
+            <button
+              className="hover:bg-muted rounded-lg p-2"
+              aria-label="Actualizar capturas"
+              onClick={() => start(() => router.refresh())}
+            >
+              <RefreshCw size={15} className={busy ? "animate-spin" : ""} />
+            </button>
+            <button
+              className="text-primary flex items-center gap-1 px-1 text-xs"
+              onClick={() => show(true)}
+            >
+              <Settings2 size={15} />
+              Conectar
+            </button>
+          </div>
+        </div>
+        {rows === null && (
+          <p className="px-4 pb-3 text-xs">No se pudo cargar la bandeja.</p>
+        )}
+        {!!rows?.length && (
+          <div className="max-h-80 divide-y overflow-auto border-t">
+            {rows.map((r) => (
+              <button
+                key={r.id}
+                className="hover:bg-muted flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+                onClick={() => select(r)}
+              >
+                <span className="min-w-0">
+                  <strong className="block truncate text-sm">
+                    {r.merchant}
+                  </strong>
+                  <span className="text-muted-foreground text-xs">
+                    {label(r)}
+                  </span>
+                  {r.duplicate && (
+                    <span className="text-warning block text-xs">
+                      {r.duplicate}
+                    </span>
+                  )}
+                </span>
+                <span className="text-right text-sm font-semibold tabular-nums">
+                  {formatUSD(r.cents / 100)}
+                  <span className="text-primary block text-xs">Revisar</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <Dialog open={settings} onOpenChange={show}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Conectar alertas bancarias</DialogTitle>
+            <DialogDescription>
+              Solo tú ves las capturas. No afectan saldos hasta que las
+              confirmas. Cada clave sirve únicamente para enviar avisos.
+            </DialogDescription>
+          </DialogHeader>
+          {settings && (
+            <>
+              <Connection channel="gmail" />
+              <Connection channel="android" />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!current}
+        onOpenChange={(open) => {
+          if (!open) select(undefined);
+        }}
+      >
+        <DialogContent
+          className="sm:max-w-2xl"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
+          {current && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Revisar captura</DialogTitle>
+                <DialogDescription>
+                  {label(current)} · {formatUSD(current.cents / 100)}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="bg-muted flex items-center justify-between gap-2 rounded-xl p-3 text-xs">
+                <div>
+                  {current.duplicate && (
+                    <strong className="text-warning block">
+                      {current.duplicate}. Comprueba antes de guardar.
+                    </strong>
+                  )}
+                  {current.kind === "purchase"
+                    ? "Revisa el comercio y edita la descripción para darle un título."
+                    : "Usa Transferencia entre cuentas propias. Para terceros elige Ingreso o Gasto."}
+                </div>
+                <button
+                  className={button}
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "¿Descartar esta captura sin crear un movimiento?",
+                      )
+                    )
+                      start(async () => {
+                        if (await discardCapture(current.id)) {
+                          select(undefined);
+                          toast.success("Captura descartada.");
+                        } else toast.error("Actualiza la bandeja.");
+                      });
+                  }}
+                >
+                  Descartar
+                </button>
+              </div>
+              <TransactionForm
+                capture={current}
+                options={options}
+                initialAccountId={
+                  accounts.length === 1 ? accounts[0].id : undefined
+                }
+                onSuccess={() => {
+                  select(undefined);
+                  router.refresh();
+                }}
+              />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

@@ -1,3 +1,5 @@
+import { CaptureInbox } from "@/features/captures/inbox";
+import { inbox } from "@/features/captures/queries";
 import { CreditCard, Landmark, Banknote } from "lucide-react";
 import Form from "next/form";
 import { z } from "zod";
@@ -74,8 +76,8 @@ export default async function TransactionsPage({
     if (next > 1) params.set("page", String(next));
     return params.size ? `/transactions?${params}` : "/transactions";
   }
-  const [{ transactions, hasNextPage, patrimony }, options] = await Promise.all(
-    [getTransactions(filters, page), getTransactionOptions()],
+  const [{ transactions, hasNextPage, patrimony }, options, captures] = await Promise.all(
+    [getTransactions(filters, page), getTransactionOptions(), inbox()],
   );
   const methods = new Map(options.methods.map((item) => [item.id, item]));
   const accounts = new Map(options.accounts.map((item) => [item.id, item]));
@@ -125,6 +127,7 @@ export default async function TransactionsPage({
           </div>
         )}
       </header>
+      {options.canEdit && <CaptureInbox rows={captures} options={options}/>}
       <MovementPeriodPicker filters={filters} today={options.today} />
       <MobileAccountFilter
         selected={filters.account || "all"}

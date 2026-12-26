@@ -82,7 +82,10 @@ type LoanPurchaseTables = {
     ]
   >;
 };
+type CaptureKey = {owner_id:string;household_id:string;channel:"gmail"|"android";digest:string};
+type CaptureRow = import("@/features/captures/parse").Capture & {owner_id:string;household_id:string;fingerprint:string;state:string;received_at:string};
 type LoanPeopleFunctions = {
+  resolve_capture:{Args:{p_id:string;p_purchase?:import("./database.generated").Json;p_person?:string;p_due?:string};Returns:string};
   loan_delete: { Args: { p_loan_id: string }; Returns: string[] };
   assert_loan_purchases_removable: {
     Args: { p_ids: string[] };
@@ -266,6 +269,8 @@ export type Database = Omit<GeneratedDatabase, "public"> & {
       ReminderTables &
       InventoryTables &
       LoanPurchaseTables & {
+        capture_keys:{Row:CaptureKey;Insert:CaptureKey;Update:Partial<CaptureKey>;Relationships:[]};
+        bank_captures:{Row:CaptureRow;Insert:Omit<CaptureRow,"id"|"state"|"received_at">;Update:never;Relationships:[]};
         loan_people: LoanPeopleTable;
         recurring_occurrence_overrides: { Row: RecurringOverride; Insert: never; Update: never; Relationships: [] };
         income_provision_rules: { Row: IncomeProvisionRule; Insert: never; Update: never; Relationships: [] };

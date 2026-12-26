@@ -29,7 +29,7 @@ export async function getTransactionOptions() {
     await Promise.all([
       supabase
         .from("accounts")
-        .select("id,name,type,is_archived")
+        .select("id,name,type,is_archived,card_last_four")
         .eq("household_id", household)
         .order("sort_rank")
         .order("name"),
