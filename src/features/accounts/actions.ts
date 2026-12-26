@@ -54,6 +54,7 @@ export async function saveAccount(
       error:
         "No se pudo guardar la cuenta. Revisa los datos e intenta de nuevo.",
     };
+  revalidatePath("/transactions");
   revalidatePath("/accounts");
   if (id) revalidatePath(`/accounts/${id}`);
   return { ok: id ? "Cuenta actualizada." : "Cuenta creada." };
@@ -72,6 +73,7 @@ export async function archiveAccount(formData: FormData) {
     .select("id")
     .maybeSingle();
   if (error || !data) throw new Error("No se pudo archivar la cuenta.");
+  revalidatePath("/transactions");
   revalidatePath("/accounts");
   revalidatePath(`/accounts/${parsed.data}`);
   await confirmSaved("Cuenta archivada.");

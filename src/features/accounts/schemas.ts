@@ -72,12 +72,19 @@ export const accountSchema = z
     card_network: network,
     card_product: z.string().trim().max(80).default(""),
     card_last_four: lastFour,
+    extension_last_four: lastFour.optional(),
     credit_limit: optionalMoney,
     statement_closing_day: optionalDay,
     payment_due_day: optionalDay,
   })
   .superRefine((value, context) => {
     if (value.type !== "credit_card") return;
+    if (value.extension_last_four && value.extension_last_four === value.card_last_four)
+      context.addIssue({
+        code: "custom",
+        path: ["extension_last_four"],
+        message: "La extensión debe tener una terminación distinta a la titular",
+      });
     if (value.credit_limit === null || value.credit_limit <= 0)
       context.addIssue({
         code: "custom",
@@ -108,6 +115,7 @@ export const accountSchema = z
           card_network: null,
           card_product: null,
           card_last_four: null,
+          extension_last_four: null,
         },
   );
 

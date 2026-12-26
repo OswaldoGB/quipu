@@ -51,7 +51,7 @@ export function TransactionForm({
 }: {
   transaction?: Transaction;
   initialAccountId?: string;
-  capture?: import("@/features/captures/parse").Capture;
+  capture?: import("@/features/captures/parse").Capture & { categoryId?: string };
   options: Options;
   quick?: boolean;
   rememberDefaults?: boolean;
@@ -125,17 +125,20 @@ export function TransactionForm({
   const [destinationId, setDestinationId] = useState(
     transaction?.destination_account_id ?? (capture?.kind==="incoming"?initialAccountId:"") ?? "",
   );
-  const [categoryId, setCategoryId] = useState(transaction?.category_id ?? "");
-  const [methodId, setMethodId] = useState(
-    () =>
-      transaction?.payment_method_id ??
-      (initialAccountId
-        ? (methodForAccount(
-            options.accounts.find((a) => a.id === initialAccountId),
-            options.methods,
-          ) ?? "")
-        : ""),
+  const [categoryId, setCategoryId] = useState(
+    transaction?.category_id ??
+    options.categories.find(c => c.id === capture?.categoryId && !c.is_archived && c.type === "expense")?.id ?? "",
   );
+  const [methodId, setMethodId] = useState(() => {
+    if (transaction?.payment_method_id) return transaction.payment_method_id;
+    if (capture) {
+      const expected = capture.kind === "purchase" ? "credit" : "transfer";
+      const usable = options.methods.filter(m => !m.is_archived && m.type === expected);
+      const linked = initialAccountId && usable.find(m => m.account_id === initialAccountId);
+      return (linked && linked.id) || usable.find(m => !m.account_id)?.id || "";
+    }
+    return methodForAccount(options.accounts.find(a => a.id === initialAccountId), options.methods) ?? "";
+  });
   const restoredDefaults = useRef(false);
   const error = (field: string) => state?.fieldErrors?.[field]?.[0];
   const field =

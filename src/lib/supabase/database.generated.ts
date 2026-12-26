@@ -42,6 +42,7 @@ export type Database = {
       accounts: {
         Row: {
           sort_rank: number
+          extension_last_four: string | null;
           card_last_four: string | null;
           card_network: string | null;
           card_product: string | null;
@@ -62,6 +63,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          extension_last_four?: string | null;
           card_last_four?: string | null;
           card_network?: string | null;
           card_product?: string | null;
@@ -82,6 +84,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          extension_last_four?: string | null;
           card_last_four?: string | null;
           card_network?: string | null;
           card_product?: string | null;

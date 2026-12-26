@@ -220,30 +220,63 @@ export function AccountForm({
               />
             </div>
           </div>
-          <div className="grid gap-1.5">
-            <label htmlFor="card-last-four" className="text-sm font-medium">
-              Últimos cuatro dígitos{" "}
-              <span className="text-muted-foreground font-normal">
-                (opcional)
-              </span>
-            </label>
-            <input
-              id="card-last-four"
-              name="card_last_four"
-              inputMode="numeric"
-              pattern="[0-9]{4}"
-              maxLength={4}
-              defaultValue={account?.card_last_four ?? ""}
-              placeholder="Ej. 2541"
-              className="border-input bg-background h-11 rounded-lg border px-3 text-sm tabular-nums"
-              aria-invalid={Boolean(error("card_last_four"))}
-            />
-            {error("card_last_four") && (
-              <p className="text-destructive text-xs">
-                {error("card_last_four")}
-              </p>
-            )}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <label htmlFor="card-last-four" className="text-sm font-medium">
+                Titular{" "}
+                <span className="text-muted-foreground font-normal">
+                  (opcional)
+                </span>
+              </label>
+              <input
+                id="card-last-four"
+                name="card_last_four"
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                defaultValue={account?.card_last_four ?? ""}
+                placeholder="Ej. 2541"
+                className="border-input bg-background h-11 w-full min-w-0 rounded-lg border px-3 text-sm tabular-nums"
+                aria-invalid={Boolean(error("card_last_four"))}
+              />
+              {error("card_last_four") && (
+                <p className="text-destructive text-xs">
+                  {error("card_last_four")}
+                </p>
+              )}
+            </div>
+            <div className="grid gap-1.5">
+              <label
+                htmlFor="extension-last-four"
+                className="text-sm font-medium"
+              >
+                Extensión{" "}
+                <span className="text-muted-foreground font-normal">
+                  (opcional)
+                </span>
+              </label>
+              <input
+                id="extension-last-four"
+                name="extension_last_four"
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                defaultValue={account?.extension_last_four ?? ""}
+                placeholder="Ej. 1234"
+                className="border-input bg-background h-11 w-full min-w-0 rounded-lg border px-3 text-sm tabular-nums"
+                aria-invalid={Boolean(error("extension_last_four"))}
+              />
+              {error("extension_last_four") && (
+                <p className="text-destructive text-xs">
+                  {error("extension_last_four")}
+                </p>
+              )}
+            </div>
           </div>
+          <p className="text-muted-foreground text-xs">
+            Ingresa solo los últimos cuatro dígitos de cada tarjeta. Las compras
+            de la extensión utilizan la misma línea de crédito.
+          </p>
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-1.5">
               <label htmlFor="closing-day" className="text-sm font-medium">

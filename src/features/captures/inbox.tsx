@@ -15,7 +15,8 @@ import type { getTransactionOptions } from "../transactions/queries";
 import type { Capture } from "./parse";
 import { configureCapture, discardCapture } from "./actions";
 import { formatUSD } from "@/lib/format";
-type Row = Capture & { duplicate: string };
+import { resolveAccount } from "./defaults";
+type Row = Capture & { duplicate: string; categoryId?: string };
 const button =
   "rounded-lg border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50";
 const label = (r: Capture) =>
@@ -187,15 +188,7 @@ export function CaptureInbox({
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);
   }, [router]);
-  const accounts = options.accounts.filter(
-    (a) =>
-      !a.is_archived &&
-      (current?.last4
-        ? a.type === "credit_card" && a.card_last_four === current.last4
-        : current &&
-          a.type !== "credit_card" &&
-          a.name.toLowerCase().includes(current.bank.toLowerCase())),
-  );
+  const match = current && resolveAccount(current, options.accounts);
   return (
     <>
       <div className="bg-card rounded-xl border">
@@ -294,6 +287,15 @@ export function CaptureInbox({
               </DialogHeader>
               <div className="bg-muted flex items-center justify-between gap-2 rounded-xl p-3 text-xs">
                 <div>
+                  {match?.note && (
+                    <strong className="mb-1 block">{match.note}</strong>
+                  )}
+                  {!match && current.last4 && (
+                    <strong className="mb-1 block">
+                      Sin coincidencia única. Elige la cuenta y revisa las
+                      terminaciones en Billetera.
+                    </strong>
+                  )}
                   {current.duplicate && (
                     <strong className="text-warning block">
                       {current.duplicate}. Comprueba antes de guardar.
@@ -326,9 +328,7 @@ export function CaptureInbox({
               <TransactionForm
                 capture={current}
                 options={options}
-                initialAccountId={
-                  accounts.length === 1 ? accounts[0].id : undefined
-                }
+                initialAccountId={match?.id}
                 onSuccess={() => {
                   select(undefined);
                   router.refresh();
