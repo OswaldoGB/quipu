@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   "/sw.js",
   "/api/notifications",
   "/api/captures",
+  "/quipu.apk",
   "/quipu-gmail.txt",
   "/quipu-manifest.txt",
 ];

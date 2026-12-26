@@ -65,3 +65,42 @@ export function categoryFor(
   );
   return ids.size === 1 ? ([...ids][0] ?? undefined) : undefined;
 }
+
+import type { Capture } from "./parse";
+export function pairTransfers(rows: Capture[]) {
+  const time = (r: Capture) => Date.parse(r.occurred + "T" + r.clock + "Z");
+  const pairs = new Map<string, Capture[]>();
+  function add(a: Capture, b: Capture) {
+    pairs.set(a.id, [...(pairs.get(a.id) ?? []), b]);
+  }
+  const incoming = rows.filter((r) => r.kind === "incoming");
+  for (const a of rows.filter((r) => r.kind === "outgoing")) {
+    for (const b of incoming) {
+      if (
+        a.cents !== b.cents ||
+        a.bank === b.bank ||
+        (!a.peer_bank && !b.peer_bank) ||
+        (a.peer_bank && a.peer_bank !== b.bank) ||
+        (b.peer_bank && b.peer_bank !== a.bank) ||
+        !(Math.abs(time(a) - time(b)) <= 600000)
+      )
+        continue;
+      add(a, b);
+      add(b, a);
+    }
+  }
+  return rows.flatMap((row) => {
+    const hits = pairs.get(row.id);
+    const pair =
+      hits?.length === 1 && pairs.get(hits[0].id)?.length === 1
+        ? hits[0]
+        : undefined;
+    if (pair && row.kind === "incoming") return [];
+    const from = row.kind === "incoming" ? row.peer_bank : row.bank;
+    const to =
+      row.kind === "incoming" ? row.bank : (pair?.bank ?? row.peer_bank);
+    return [
+      { ...row, pair, merchant: from && to ? from + " → " + to : row.merchant },
+    ];
+  });
+}

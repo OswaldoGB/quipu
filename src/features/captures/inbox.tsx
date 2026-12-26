@@ -16,7 +16,21 @@ import type { Capture } from "./parse";
 import { configureCapture, discardCapture } from "./actions";
 import { formatUSD } from "@/lib/format";
 import { resolveAccount } from "./defaults";
-type Row = Capture & { duplicate: string; categoryId?: string };
+import { ActionForm } from "../projects/components/action-form";
+import { collectShare } from "../splits/actions";
+type Row = Capture & {
+  pairShares?: Row["shares"];
+  shares?: {
+    source_id: string;
+    member_name: string;
+    member_index: number;
+    purchase: string;
+    purchased: string;
+  }[];
+  pair?: Capture;
+  duplicate: string;
+  categoryId?: string;
+};
 const button =
   "rounded-lg border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50";
 const label = (r: Capture) =>
@@ -127,39 +141,32 @@ function Connection({ channel }: { channel: "android" | "gmail" }) {
           </li>
           <li>
             Ejecuta <code>instalar</code> una vez y autoriza la lectura de
-            Gmail. El permiso permite leer el buzón. El script filtra los tres
-            remitentes bancarios y envía solo datos de compras desde las últimas
-            24 horas. Se repite cada cinco minutos.
+            Gmail. El permiso permite leer el buzón. El script filtra los cuatro
+            remitentes bancarios y envía solo datos de compras y transferencias
+            desde las últimas 24 horas. Se repite cada cinco minutos.
           </li>
         </ol>
       ) : (
         <div className="space-y-2">
+          <a
+            href="/quipu.apk"
+            download
+            className="bg-primary text-primary-foreground inline-block rounded-lg px-3 py-2 font-medium"
+          >
+            Descargar Quipu Companion · Android 9+
+          </a>
           <p>
-            En Tasker crea dos perfiles con una acción HTTP Request POST al
-            enlace de abajo. Activa solo los permisos que uses.
+            Instala la APK y pega la clave de Android en «Probar y vincular».
+            Activa Wallet o SMS y concede acceso a notificaciones.
           </p>
           <p>
-            <b>SMS recibido</b> · Limita remitentes a los números de tus bancos
-            y MultiMoney. Filtra el texto por compra o Transfer365. Cuerpo{" "}
-            <code>%SMSRB</code> y fuente <code>sms</code>.
+            Android permite leer todas las notificaciones. La app filtra en el
+            teléfono los avisos de Google Wallet y Mensajes de Google. Necesita
+            internet y avisos individuales con texto visible.
           </p>
           <p>
-            <b>Notificación</b> · Solo Google Wallet, con acceso a
-            notificaciones. Envía título y texto separados por un espacio{" "}
-            <code>%evtprm2 %evtprm3</code> y fuente <code>wallet</code>. Usa
-            avisos individuales con importe y últimos cuatro dígitos.
-          </p>
-          <p>
-            Excluye códigos, claves y mensajes de acceso. La automatización
-            envía el texto filtrado a Quipu para extraer los datos.
-          </p>
-          <pre className="bg-muted rounded-lg p-2 text-xs break-all whitespace-pre-wrap">
-            {location.origin}/api/captures{"\n"}Authorization: Bearer TU_CLAVE
-            {"\n"}Content-Type: text/plain{"\n"}X-Quipu-Source: sms
-          </pre>
-          <p>
-            Para Wallet sustituye sms por wallet. Una respuesta 204 indica
-            recepción o repetición, 422 indica formato no reconocido.
+            Para desconectar, revoca la clave aquí y retira el acceso en Ajustes
+            de Android.
           </p>
         </div>
       )}
@@ -173,6 +180,15 @@ export function CaptureInbox({
   rows: Row[] | null;
   options: Awaited<ReturnType<typeof getTransactionOptions>>;
 }) {
+  const [separate, setSeparate] = useState<string[]>([]);
+  const visible = rows?.flatMap((r): Row[] =>
+    r.pair && separate.includes(r.id)
+      ? [
+          { ...r, pair: undefined, merchant: "Transfer365 enviada" },
+          { ...r.pair, duplicate: "", shares: r.pairShares },
+        ]
+      : [r],
+  );
   const [current, select] = useState<Row>();
   const [settings, show] = useState(false);
   const [busy, start] = useTransition();
@@ -189,6 +205,11 @@ export function CaptureInbox({
     return () => document.removeEventListener("visibilitychange", refresh);
   }, [router]);
   const match = current && resolveAccount(current, options.accounts);
+  const peer = current?.pair?.bank ?? current?.peer_bank;
+  const other =
+    current && peer
+      ? resolveAccount({ ...current, bank: peer }, options.accounts)
+      : undefined;
   return (
     <>
       <div className="bg-card rounded-xl border">
@@ -197,7 +218,7 @@ export function CaptureInbox({
             <Inbox size={17} />
             Por revisar{" "}
             <span className="bg-primary/15 text-primary rounded-full px-2">
-              {rows?.length ?? "—"}
+              {visible?.length ?? "—"}
             </span>
           </span>
           <div className="flex gap-1">
@@ -220,9 +241,9 @@ export function CaptureInbox({
         {rows === null && (
           <p className="px-4 pb-3 text-xs">No se pudo cargar la bandeja.</p>
         )}
-        {!!rows?.length && (
+        {!!visible?.length && (
           <div className="max-h-80 divide-y overflow-auto border-t">
-            {rows.map((r) => (
+            {visible.map((r) => (
               <button
                 key={r.id}
                 className="hover:bg-muted flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
@@ -233,8 +254,14 @@ export function CaptureInbox({
                     {r.merchant}
                   </strong>
                   <span className="text-muted-foreground text-xs">
+                    {r.pair ? "Salida y recepción · " : ""}
                     {label(r)}
                   </span>
+                  {r.shares?.length ? (
+                    <span className="text-primary block text-xs">
+                      Posible cobro de cuenta repartida
+                    </span>
+                  ) : null}
                   {r.duplicate && (
                     <span className="text-warning block text-xs">
                       {r.duplicate}
@@ -287,6 +314,22 @@ export function CaptureInbox({
               </DialogHeader>
               <div className="bg-muted flex items-center justify-between gap-2 rounded-xl p-3 text-xs">
                 <div>
+                  {current.pair && (
+                    <strong className="block">
+                      Recepción · {label(current.pair)}. Al guardar se confirman
+                      ambos avisos.
+                      <button
+                        type="button"
+                        className="text-primary mt-2 block underline"
+                        onClick={() => {
+                          setSeparate((prev) => [...prev, current.id]);
+                          select(undefined);
+                        }}
+                      >
+                        Revisar por separado
+                      </button>
+                    </strong>
+                  )}
                   {match?.note && (
                     <strong className="mb-1 block">{match.note}</strong>
                   )}
@@ -311,7 +354,7 @@ export function CaptureInbox({
                   onClick={() => {
                     if (
                       window.confirm(
-                        "¿Descartar esta captura sin crear un movimiento?",
+                        "¿Descartar este aviso sin crear un movimiento? Si hay un segundo aviso vinculado, quedará pendiente.",
                       )
                     )
                       start(async () => {
@@ -325,8 +368,106 @@ export function CaptureInbox({
                   Descartar
                 </button>
               </div>
+              {current.kind === "incoming" && !!current.shares?.length && (
+                <details className="rounded-xl border p-3 text-sm">
+                  <summary className="text-primary cursor-pointer font-semibold">
+                    Cobrar cuenta repartida · {current.shares.length}{" "}
+                    coincidencias
+                  </summary>
+                  <p className="my-2 text-xs">
+                    Coinciden por importe. Verifica quién pagó. Se registrará un
+                    único ingreso y se marcará su parte como pagada.
+                  </p>
+                  {current.shares.map((s) => (
+                    <details
+                      key={s.source_id + s.member_index}
+                      className="border-t py-2"
+                    >
+                      <summary className="cursor-pointer">
+                        {s.member_name} · {s.purchase} · {s.purchased}
+                      </summary>
+                      <ActionForm
+                        action={collectShare}
+                        label="Confirmar cobro"
+                        className="grid gap-2 pt-2"
+                        onSuccess={() => {
+                          select(undefined);
+                          router.refresh();
+                        }}
+                      >
+                        <input
+                          type="hidden"
+                          name="capture"
+                          value={current.id}
+                        />
+                        <input
+                          type="hidden"
+                          name="source"
+                          value={s.source_id}
+                        />
+                        <input
+                          type="hidden"
+                          name="member"
+                          value={s.member_index}
+                        />
+                        <input
+                          type="hidden"
+                          name="name"
+                          value={s.member_name}
+                        />
+                        <input
+                          type="hidden"
+                          name="total"
+                          value={current.cents}
+                        />
+                        <input
+                          type="hidden"
+                          name="date"
+                          value={current.occurred}
+                        />
+                        <select
+                          name="account"
+                          aria-label="Cuenta receptora"
+                          required
+                          defaultValue={match?.id ?? ""}
+                          className="bg-background rounded-lg border p-2"
+                        >
+                          <option value="">Cuenta receptora</option>
+                          {options.accounts
+                            .filter(
+                              (a) => !a.is_archived && a.type !== "credit_card",
+                            )
+                            .map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.name}
+                              </option>
+                            ))}
+                        </select>
+                        <select
+                          name="category"
+                          aria-label="Categoría del ingreso"
+                          required
+                          defaultValue=""
+                          className="bg-background rounded-lg border p-2"
+                        >
+                          <option value="">Categoría de ingreso</option>
+                          {options.categories
+                            .filter(
+                              (a) => !a.is_archived && a.type === "income",
+                            )
+                            .map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.name}
+                              </option>
+                            ))}
+                        </select>
+                      </ActionForm>
+                    </details>
+                  ))}
+                </details>
+              )}
               <TransactionForm
-                capture={current}
+                capture={{ ...current, otherId: other?.id }}
                 options={options}
                 initialAccountId={match?.id}
                 onSuccess={() => {

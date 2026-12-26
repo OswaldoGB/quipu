@@ -64,27 +64,32 @@ export async function collectShare(
     (i) => i.name + " · $" + ((i.base + i.tip) / 100).toFixed(2),
   );
   if (s.gift) notes.push("Invitación · $" + (s.gift / 100).toFixed(2));
-  const { error } = await supabase
-    .from("transactions")
-    .insert({
-      type: "income",
-      status: "posted",
-      household_id: h,
-      created_by: profile.id,
-      date: v.date,
-      amount: s.total / 100,
-      account_id: v.account,
-      category_id: v.category,
-      description: (
-        "Reparto · " +
-        s.name +
-        " · " +
-        purchase.data.description
-      ).slice(0, 240),
-      notes: notes.join("\n").slice(0, 2000),
-      split_source: v.source,
-      split_member: v.member,
-    });
+  const payment = {
+    type: "income",
+    status: "posted",
+    household_id: h,
+    created_by: profile.id,
+    date: v.date,
+    amount: s.total / 100,
+    account_id: v.account,
+    category_id: v.category,
+    description: (
+      "Reparto · " +
+      s.name +
+      " · " +
+      purchase.data.description
+    ).slice(0, 240),
+    notes: notes.join("\n").slice(0, 2000),
+    split_source: v.source,
+    split_member: v.member,
+  } as const;
+  const capture = form.get("capture");
+  const { error } = capture
+    ? await supabase.rpc("capture_share", {
+        p_id: String(capture),
+        p_data: payment,
+      })
+    : await supabase.from("transactions").insert(payment);
   if (error)
     return {
       error:

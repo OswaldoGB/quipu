@@ -97,18 +97,96 @@ it.each([
 it("lee bytes, base64 y base64url sin relleno y recupera texto si el HTML falla", () => {
   const text = "Café 💳";
   const bytes = Buffer.from(text);
-  const part = (data: unknown, mimeType = "text/plain") => ({ mimeType, body: { data } });
-  const read = (payload: unknown) => runInNewContext(script + "\ncuerpo(payload)", {
-    payload,
-    console: { warn() {} },
-    Utilities: {
-      base64Decode: (s: string) => Array.from(atob(s), c => c.charCodeAt(0)),
-      newBlob: (b: number[]) => ({ getDataAsString: () => Buffer.from(b).toString("utf8") }),
-    },
+  const part = (data: unknown, mimeType = "text/plain") => ({
+    mimeType,
+    body: { data },
   });
-  for (const data of [Array.from(bytes), bytes.toString("base64"), bytes.toString("base64url")]) {
+  const read = (payload: unknown) =>
+    runInNewContext(script + "\ncuerpo(payload)", {
+      payload,
+      console: { warn() {} },
+      Utilities: {
+        base64Decode: (s: string) =>
+          Array.from(atob(s), (c) => c.charCodeAt(0)),
+        newBlob: (b: number[]) => ({
+          getDataAsString: () => Buffer.from(b).toString("utf8"),
+        }),
+      },
+    });
+  for (const data of [
+    Array.from(bytes),
+    bytes.toString("base64"),
+    bytes.toString("base64url"),
+  ]) {
     expect(read(part(data))).toBe(text);
   }
-  expect(read({ parts: [part("!", "text/html"), part(Array.from(bytes))] })).toBe(text);
+  expect(
+    read({ parts: [part("!", "text/html"), part(Array.from(bytes))] }),
+  ).toBe(text);
   expect(read(part("!"))).toBe("");
+});
+
+import { pairTransfers } from "./defaults";
+it("reads MultiMoney successful outgoing and pairs only reciprocal, unique notices", () => {
+  const out = email(
+    3,
+    "Te informamos que tu Operación Transfer365 enviada a BANCO AGRICOLA por un valor de $ 10 el día 26/12/2026 10:24:34 A.M. fue realizada con éxito.",
+  );
+  expect(out).toMatchObject({
+    kind: "outgoing",
+    bank: "MultiMoney",
+    peer_bank: "Banco Agrícola",
+    cents: 1000,
+    clock: "10:24:34",
+  });
+  const a = { ...out!, id: "a" };
+  const b = {
+    ...a,
+    id: "b",
+    bank: "Banco Agrícola",
+    peer_bank: "MultiMoney",
+    kind: "incoming" as const,
+    clock: "10:29:30",
+  };
+  expect(pairTransfers([b, a])).toMatchObject([{ id: "a", pair: { id: "b" } }]);
+  expect(pairTransfers([a, b, { ...b, id: "c" }])).toHaveLength(3);
+  for (const patch of [
+    { clock: "10:35:00" },
+    { cents: 200 },
+    { peer_bank: "BAC" },
+  ])
+    expect(pairTransfers([a, { ...b, ...patch }])).toHaveLength(2);
+});
+it("uses Cuscatlán bank time and joins the MultiMoney receipt", () => {
+  const out = email(
+    1,
+    "TRANSACCIÓN EXITOSA Transfer365 Banco Destino: MULTIMONEY Beneficiario: Persona Producto Destino: AHORRO XXXX1111 Monto: 558.53 Fecha y hora: 25/12/2026 02:01:40 P.M. Concepto: Transfer365",
+  );
+  const incoming = email(
+    3,
+    "Has recibido una Operación Transfer365 Información del origen Banco origen : BANCO CUSCATLAN Monto recibido : $558.53 Fecha y hora : 25/12/2026 14:01:44",
+  );
+  expect(out).toMatchObject({
+    bank: "Cuscatlán",
+    peer_bank: "MultiMoney",
+    clock: "14:01:40",
+    cents: 55853,
+  });
+  expect(incoming).toMatchObject({
+    bank: "MultiMoney",
+    peer_bank: "Cuscatlán",
+    kind: "incoming",
+  });
+  expect(
+    pairTransfers([
+      { ...out!, id: "a" },
+      { ...incoming!, id: "b" },
+    ]),
+  ).toHaveLength(1);
+  expect(
+    email(
+      1,
+      "se ha recibido un crédito en su cuenta XXXXX1234 por USD563.56 el día 2026-12-18 10:30.",
+    ),
+  ).toMatchObject({ kind: "incoming", cents: 56356, bank: "Cuscatlán" });
 });

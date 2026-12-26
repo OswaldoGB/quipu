@@ -1,6 +1,7 @@
 // Quipu · proyecto privado de Apps Script. La clave va en Propiedades del script, nunca aquí.
-const senders = ["canalesdigitales@notificacionesbancoagricola.com","notificaciones@bancocuscatlan.com","info@baccredomatic.com"];
+const senders = ["canalesdigitales@notificacionesbancoagricola.com","notificaciones@bancocuscatlan.com","info@baccredomatic.com","multimoneysv@multimoney.com"];
 function instalar(){
+  PropertiesService.getScriptProperties().deleteProperty("desde");
   revisar();
   ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==="revisar").forEach(t=>ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger("revisar").timeBased().everyMinutes(5).create();
@@ -28,10 +29,37 @@ function cuerpo(part){
     console.warn("No se pudo leer una parte del correo. Se buscará otra versión.");
     return "";
   }
-  return text.replace(/<style[^>]*>[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&aacute;/gi,"á").replace(/&eacute;/gi,"é").replace(/&iacute;/gi,"í").replace(/&amp;/gi,"&").replace(/\s+/g," ");
+  return text.replace(/<style[^>]*>[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&aacute;/gi,"á").replace(/&eacute;/gi,"é").replace(/&iacute;/gi,"í").replace(/&amp;/gi,"&").replace(/&oacute;/gi,"ó").replace(/&uacute;/gi,"ú").replace(/\s+/g," ");
+}
+function banco(name){
+ return /cuscatl[aá]n/i.test(name)?"Cuscatlán":/agr[ií]cola/i.test(name)?"Banco Agrícola":/multi\s*money/i.test(name)?"MultiMoney":/\bBAC\b/i.test(name)?"BAC":"Otro";
 }
 function extracto(sender,text){
+  text=text.replace(/\s+/g," ").trim();
   if(/\b(OTP|PIN|CVV|rechazada|denegada|declinada|no aprobada|reversada)\b/i.test(text))return "";
+  if(sender===senders[3]&&/Has recibido una Operaci[oó]n Transfer365/i.test(text)){
+    const m=text.match(/Banco origen\s*:\s*(.{1,90}?) Monto recibido\s*:\s*\$\s*([\d,.]+) Fecha y hora\s*:\s*(\d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d)/i);
+    return m?"Transfer365 MultiMoney recibida "+banco(m[1])+" por USD "+m[2]+" aplicada el "+m[3]:"";
+  }
+  if(sender===senders[1]&&/se ha recibido un cr[eé]dito en su cuenta/i.test(text)){
+    const m=text.match(/cuenta [X*]+\d{4} por USD\s*([\d,.]+) el d[ií]a (\d{4}-\d\d-\d\d \d{1,2}:\d\d)/i);
+    return m?"Transfer365 Cuscatlán recibida Otro por USD "+m[1]+" aplicada el "+m[2]:"";
+  }
+  if(sender===senders[1]&&/transacci[oó]n exitosa/i.test(text)&&/transfer365/i.test(text)){
+    const peer=text.match(/Banco Destino\s*:\s*(.{1,80}?)\s*(?:•\s*)?Beneficiario/i);
+    const amount=text.match(/(?:Monto|Valor|Importe)(?: de la transferencia| transferido| enviado| a transferir)?\s*:\s*(?:USD\s*)?\$?\s*([\d,]+(?:\.\d{1,2})?)\b/i);
+    const when=text.match(/Fecha y hora\s*:\s*(\d\d\/\d\d\/\d{4} \d{1,2}:\d\d:\d\d)\s*([ap])\.?\s*m\.?/i);
+    if(!peer||!amount||!when)return "";
+    const stamp=when[1]+" "+when[2].toUpperCase()+"M";
+    return "Transfer365 Cuscatlán enviada "+banco(peer[1])+" por USD "+amount[1]+" aplicada el "+stamp;
+  }
+  if((sender===senders[3]||sender===senders[1])&&/transfer\s*365/i.test(text)){
+    const m=text.match(/Transfer\s*365\s+(enviada|recibida)\s+(?:a|de|desde)\s+(.{1,80}?)\s+por (?:un valor de )?(?:USD|\$)\s*([\d.,]+) el d[ií]a (\d{2}\/\d{2}\/\d{4} \d{1,2}:\d\d:\d\d)\s*([ap])\.?\s*m\.?\s+fue realizada con [eé]xito/i);
+    if(!m)return "";
+    const peer=/cuscatl[aá]n/i.test(m[2])?"Cuscatlán":/agr[ií]cola/i.test(m[2])?"Banco Agrícola":/multimoney/i.test(m[2])?"MultiMoney":/\bBAC\b/i.test(m[2])?"BAC":"Otro";
+    return "Transfer365 "+(sender===senders[3]?"MultiMoney":"Cuscatlán")+" "+m[1].toLowerCase()+" "+peer+" por USD "+m[3]+" aplicada el "+m[4]+" "+m[5].toUpperCase()+"M";
+  }
+  if(sender===senders[3])return "";
   if(sender===senders[0])return (text.match(/tarjeta de cr[eé]dito\s+\d{4}\s+ha realizado una compra por USD\s*[\d.,]+\s+en\s+.{1,120}?\s*Fecha\/Hora:\s*\d{2}\/\d{2}\/\d{4} \d\d:\d\d:\d\d/i)||[])[0]||"";
   if(sender===senders[1])return (text.match(/compra con su tarjeta .{1,80}?CUSCATL[AÁ]N\s+[x*]+\d{4}\s+por USD\s*[\d.,]+ en .{1,120}? el d[ií]a \d{4}-\d\d-\d\d \d{1,2}:\d\d/i)||[])[0]||"";
   const card=text.match(/terminada en\s*(\d{4})\b/i);

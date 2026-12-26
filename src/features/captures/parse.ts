@@ -2,6 +2,7 @@ export type Capture = {
   id: string;
   source: "gmail" | "wallet" | "sms";
   bank: string;
+  peer_bank?: string | null;
   kind: "incoming" | "outgoing" | "purchase";
   merchant: string;
   last4: string | null;
@@ -24,6 +25,7 @@ export function parseAlert(
     /(?:\d[ -]?){13,19}/.test(text)
   )
     return null;
+  let peer_bank: string | undefined;
   let bank = "",
     merchant = "",
     amount = "",
@@ -71,10 +73,25 @@ export function parseAlert(
         !/(?:aplicada|completada|has recibido un abono)/i.test(text)
       )
         return null;
-      bank = /\bBAC:/i.test(text) ? "BAC" : "MultiMoney";
-      if (/recibido/i.test(text)) kind = "incoming";
-      else if (/enviado|su op\.\s*transfer365/i.test(text)) kind = "outgoing";
-      else return null;
+      const mail =
+        source === "gmail" &&
+        before.match(
+          /^Transfer365 (MultiMoney|Cuscatlán) (enviada|recibida) (Banco Agrícola|BAC|Cuscatlán|MultiMoney|Otro) por USD /,
+        );
+      if (mail) {
+        bank = mail[1];
+        if (mail[3] !== "Otro") peer_bank = mail[3];
+        kind = mail[2] === "recibida" ? "incoming" : "outgoing";
+      } else {
+        bank = /\bBAC:/i.test(text) ? "BAC" : "MultiMoney";
+        if (bank === "MultiMoney" && /recibido/i.test(text)) {
+          if (/Banco Cuscatl[aá]n/i.test(text)) peer_bank = "Cuscatlán";
+          if (/Banco Agr[ií]cola/i.test(text)) peer_bank = "Banco Agrícola";
+        }
+        if (/recibido/i.test(text)) kind = "incoming";
+        else if (/enviado|su op\.\s*transfer365/i.test(text)) kind = "outgoing";
+        else return null;
+      }
       amount = transfer[1];
       merchant =
         kind === "incoming" ? "Transfer365 recibida" : "Transfer365 enviada";
@@ -113,7 +130,17 @@ export function parseAlert(
     return null;
   const cents = Math.round(Number(amount.replaceAll(",", "")) * 100);
   if (!cents) return null;
-  return { bank, merchant, kind, source, last4, cents, occurred, clock };
+  return {
+    bank,
+    peer_bank,
+    merchant,
+    kind,
+    source,
+    last4,
+    cents,
+    occurred,
+    clock,
+  };
 }
 export function similar(a: Draft, b: Draft) {
   if (a.cents !== b.cents || a.last4 !== b.last4 || a.occurred !== b.occurred)

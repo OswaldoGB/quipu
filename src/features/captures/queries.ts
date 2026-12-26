@@ -1,4 +1,4 @@
-import { categoryFor } from "./defaults";
+import { categoryFor, pairTransfers } from "./defaults";
 import { requireModule } from "@/features/permissions/queries";
 import { canAccess } from "@/features/permissions/modules";
 import { similar } from "./parse";
@@ -9,14 +9,16 @@ export async function inbox() {
   const base = () =>
     supabase
       .from("bank_captures")
-      .select("id,bank,source,kind,cents,last4,merchant,occurred,clock")
+      .select(
+        "id,bank,peer_bank,source,kind,cents,last4,merchant,occurred,clock",
+      )
       .eq("owner_id", profile.id);
   const { data, error } = await base()
     .eq("state", "pending")
     .order("received_at", { ascending: false });
   if (error) return null;
   if (!data.length) return [];
-  const [{ data: confirmed }, { data: history }] = await Promise.all([
+  const [{ data: confirmed }, { data: history }, matches] = await Promise.all([
     base()
       .eq("state", "confirmed")
       .order("received_at", { ascending: false })
@@ -29,9 +31,16 @@ export async function inbox() {
       .eq("status", "posted")
       .order("date", { ascending: false })
       .limit(500),
+    data.some((r) => r.kind === "incoming")
+      ? supabase.rpc("capture_shares", {})
+      : null,
   ]);
-  return data.map((c) => ({
+  return pairTransfers(data).map((c) => ({
     ...c,
+    pairShares: c.pair
+      ? matches?.data?.filter((m) => m.capture_id === c.pair?.id)
+      : undefined,
+    shares: matches?.data?.filter((m) => m.capture_id === c.id),
     categoryId:
       c.kind === "purchase"
         ? categoryFor(c.merchant, history ?? [])

@@ -85,6 +85,9 @@ type LoanPurchaseTables = {
 type CaptureKey = {owner_id:string;household_id:string;channel:"gmail"|"android";digest:string};
 type CaptureRow = import("@/features/captures/parse").Capture & {owner_id:string;household_id:string;fingerprint:string;state:string;received_at:string};
 type LoanPeopleFunctions = {
+  capture_shares:{Args:Record<string,never>;Returns:{capture_id:string;source_id:string;member_index:number;member_name:string;purchase:string;purchased:string}[]};
+  capture_share:{Args:{p_id:string;p_data:import("./database.generated").Json};Returns:string};
+  resolve_transfer_pair:{Args:{p_id:string;p_incoming:string;p_purchase:import("./database.generated").Json};Returns:string};
   resolve_capture:{Args:{p_id:string;p_purchase?:import("./database.generated").Json;p_person?:string;p_due?:string};Returns:string};
   loan_delete: { Args: { p_loan_id: string }; Returns: string[] };
   assert_loan_purchases_removable: {

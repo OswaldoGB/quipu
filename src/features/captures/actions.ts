@@ -12,17 +12,15 @@ export async function configureCapture(
   const admin = createAdminClient(),
     key = randomBytes(32).toString("hex");
   const { error } = enable
-    ? await admin
-        .from("capture_keys")
-        .upsert(
-          {
-            owner_id: profile.id,
-            household_id: profile.household_id,
-            channel,
-            digest: createHash("sha256").update(key).digest("hex"),
-          },
-          { onConflict: "owner_id,channel" },
-        )
+    ? await admin.from("capture_keys").upsert(
+        {
+          owner_id: profile.id,
+          household_id: profile.household_id,
+          channel,
+          digest: createHash("sha256").update(key).digest("hex"),
+        },
+        { onConflict: "owner_id,channel" },
+      )
     : await admin
         .from("capture_keys")
         .delete()

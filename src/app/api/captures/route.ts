@@ -25,6 +25,8 @@ export async function POST(request: Request) {
   if (size < 1 || size > 8192) return new Response(null, { status: 413 });
   const raw = await request.text();
   if (raw.length > 8192) return new Response(null, { status: 413 });
+  if (source === "wallet" && raw === "QUIPU_CHECK")
+    return new Response(null, { status: 204 });
   const alert = parseAlert(source, raw);
   if (!alert) return new Response(null, { status: 422 });
   const fingerprint = hash(
@@ -37,14 +39,12 @@ export async function POST(request: Request) {
       alert.merchant.toLowerCase().replace(/\s+/g, " "),
     ].join("|"),
   );
-  const { error: insert } = await admin
-    .from("bank_captures")
-    .insert({
-      ...alert,
-      owner_id: owner.owner_id,
-      household_id: owner.household_id,
-      fingerprint,
-    });
+  const { error: insert } = await admin.from("bank_captures").insert({
+    ...alert,
+    owner_id: owner.owner_id,
+    household_id: owner.household_id,
+    fingerprint,
+  });
   return new Response(null, {
     status: insert && insert.code !== "23505" ? 503 : 204,
   });

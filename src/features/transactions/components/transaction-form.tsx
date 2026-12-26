@@ -51,7 +51,7 @@ export function TransactionForm({
 }: {
   transaction?: Transaction;
   initialAccountId?: string;
-  capture?: import("@/features/captures/parse").Capture & { categoryId?: string };
+  capture?: import("@/features/captures/parse").Capture & { categoryId?: string; otherId?:string; pair?:{id:string} };
   options: Options;
   quick?: boolean;
   rememberDefaults?: boolean;
@@ -120,10 +120,10 @@ export function TransactionForm({
     };
   }, [transferring]);
   const [accountId, setAccountId] = useState(
-    transaction?.account_id ?? (capture?.kind==="incoming"?"":initialAccountId) ?? "",
+    transaction?.account_id ?? (capture?.kind==="incoming"?capture.otherId:initialAccountId) ?? "",
   );
   const [destinationId, setDestinationId] = useState(
-    transaction?.destination_account_id ?? (capture?.kind==="incoming"?initialAccountId:"") ?? "",
+    transaction?.destination_account_id ?? (capture?.kind==="incoming"?initialAccountId:capture?.otherId) ?? "",
   );
   const [categoryId, setCategoryId] = useState(
     transaction?.category_id ??
@@ -237,6 +237,7 @@ export function TransactionForm({
       className="grid min-w-0 grid-cols-1 gap-3"
       noValidate
     >
+      {capture?.pair && <input type="hidden" name="capture_pair" value={capture.pair.id} />}
       {capture && <input type="hidden" name="capture_id" value={capture.id} />}
       {transaction && <input type="hidden" name="id" value={transaction.id} />}
       <div
@@ -284,7 +285,7 @@ export function TransactionForm({
               setCategoryId("");
             }}
             placeholder="Seleccionar tipo"
-            options={[
+            options={capture?.pair ? [{value:"transfer", label:"Transferencia"}] : [
               { value: "expense", label: "Gasto" },
               { value: "income", label: "Ingreso" },
               { value: "transfer", label: "Transferencia" },

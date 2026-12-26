@@ -1,0 +1,28 @@
+package app.quipu.companion
+
+object Filter {
+    private val blocked = Regex("""(?i)\b(otp|c[oó]digo|pin|clave|token|contrase[nñ]a|cvv|seguridad|verificaci[oó]n|password|verification|rechazada|denegada|declinada|reversada|fallida)\b|(?:\d[ -]?){13,19}""")
+    private val wallet = Regex("""(?i)([^@<>]{1,100}) (?:USD|[$]) *([0-9,.]+) (?:with|con) .{1,70}?[•*·x]{2,} *(\d{4})""")
+    private val bac = Regex("""(?i)(?:Alertas PRF .{0,50}?)?(\d{4}: se ha realizado una compra USD *[0-9,.]+ en .{1,120}? \d{4}/\d\d/\d\d \d\d:\d\d:\d\d)(?: Inf\..*)?""")
+    private val cus = Regex("""(?i)(Alerta de compra B\.CUSCATLAN con su Tarjeta de Cr[eé]dito (?:Adicional|Titular) \d{4} por USD *[0-9,.]+ en .{1,120}? el \d{4}-\d\d-\d\d \d{1,2}:\d\d)(?:\. Mas inf.*)?""")
+    private val transfer = Regex("""(?i)(BAC: Ha (?:enviado|recibido) Transfer365|Su Op\. Transfer365|Has recibido un abono) .{1,180}? (por (?:USD|[$]) *[0-9,.]+ (?:aplicada el|fue completada el|el) \d\d/\d\d/\d{4} \d{1,2}:\d\d:\d\d [AP]M(?: ha sido aplicada| a trav[eé]s de Transfer365)?\.?)""")
+    fun extract(isWallet:Boolean,title:String,body:String):String? {
+        val text=(if(isWallet) "$title $body" else body).replace(Regex("""\s+""")," ").trim()
+        if(text.length>512 || blocked.containsMatchIn(text)) return null
+        if(isWallet){
+            val (_,amount,last)=wallet.matchEntire(text)?.destructured ?: return null
+            return title.trim()+" USD"+amount+" con Tarjeta ••"+last
+        }
+        val sender=title.uppercase().replace(Regex("""[\s+-]"""),"").removePrefix("503")
+        return when(sender){
+            "63022620" -> bac.matchEntire(text)?.groupValues?.get(1)
+            "B.CUSCATLAN" -> cus.matchEntire(text)?.groupValues?.get(1)
+            "MULTIMONEY","76250003" -> {
+                val (prefix,end)=transfer.matchEntire(text)?.destructured ?: return null
+                if(prefix.startsWith("BAC",true)!=(sender=="76250003")) return null
+                "$prefix cuenta $end"
+            }
+            else -> null
+        }
+    }
+}

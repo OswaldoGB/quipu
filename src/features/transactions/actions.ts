@@ -205,7 +205,9 @@ export async function saveTransaction(
   const savedValues = {...values, split_plan:split};
   const capture=formData.get("capture_id");
   if(capture && (id||typeof capture!=="string"||!transactionIdSchema.safeParse(capture).success||!values.description.trim()))return {error:"Escribe un título para confirmar la captura."};
-  const resolved=capture?await supabase.rpc("resolve_capture",{
+  const pair=formData.get("capture_pair");
+  if(pair && (!capture||values.type!=="transfer"||!transactionIdSchema.safeParse(pair).success))return {error:"Revisa la transferencia."};
+  const resolved=pair?await supabase.rpc("resolve_transfer_pair",{p_id:String(capture),p_incoming:String(pair),p_purchase:savedValues}):capture?await supabase.rpc("resolve_capture",{
     p_id:String(capture),p_purchase:{...savedValues,staged_at_creation:staged},
     ...(asLoan&&person.success?{p_person:person.data,p_due:due||undefined}:{})
   }):null;
