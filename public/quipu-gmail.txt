@@ -7,12 +7,27 @@ function instalar(){
 }
 function cuerpo(part){
   if(part.filename)return "";
-  if(part.parts){
+  if(part.parts && part.parts.length){
     const html=part.parts.find(p=>p.mimeType==="text/html");
-    return html?cuerpo(html):part.parts.map(cuerpo).join(" ");
+    const preferred=html && cuerpo(html);
+    return preferred || part.parts.filter(p=>p!==html).map(cuerpo).join(" ").replace(/\s+/g," ");
   }
-  if(!/^text\/(html|plain)$/.test(part.mimeType)||!part.body.data)return "";
-  const text=Utilities.newBlob(Utilities.base64DecodeWebSafe(part.body.data)).getDataAsString("UTF-8");
+  if(!/^text\/(html|plain)$/.test(part.mimeType)||!part.body||!part.body.data)return "";
+  let text;
+  try {
+    const data=part.body.data;
+    // El servicio avanzado puede entregar bytes en lugar de una cadena base64url.
+    let bytes=data;
+    if(typeof data==="string"){
+      const encoded=data.replace(/\s/g,"").replace(/-/g,"+").replace(/_/g,"/").replace(/=+$/,"");
+      if(!/^[A-Za-z0-9+/]+$/.test(encoded)||encoded.length%4===1)throw Error("Base64");
+      bytes=Utilities.base64Decode(encoded.padEnd(Math.ceil(encoded.length/4)*4,"="));
+    }
+    text=Utilities.newBlob(bytes).getDataAsString("UTF-8");
+  } catch(e) {
+    console.warn("No se pudo leer una parte del correo. Se buscará otra versión.");
+    return "";
+  }
   return text.replace(/<style[^>]*>[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&aacute;/gi,"á").replace(/&eacute;/gi,"é").replace(/&iacute;/gi,"í").replace(/&amp;/gi,"&").replace(/\s+/g," ");
 }
 function extracto(sender,text){
@@ -28,7 +43,7 @@ function revisar(){
   if(!key||!/^[a-f0-9]{64}$/.test(key))throw Error("Configura QUIPU_KEY");
   const now=Date.now(),start=Math.max(now-86400000,Number(props.getProperty("desde")||0)-600000);
   const q="after:"+Math.floor(start/1000)+" {"+senders.map(s=>"from:"+s).join(" ")+"}";
-  let pageToken;
+  let pageToken, revisados=0, enviados=0, ilegibles=0;
   do {
     const list=Gmail.Users.Messages.list("me",{q:q,maxResults:100,...(pageToken?{pageToken}: {})});
     for(const ref of list.messages||[]){
@@ -36,13 +51,18 @@ function revisar(){
       const from=msg.payload.headers.find(h=>h.name.toLowerCase()==="from");
       const sender=from&&from.value.replace(/^.*<([^>]+)>\s*$/,"$1").trim().toLowerCase();
       if(!senders.includes(sender))continue;
-      const body=extracto(sender,cuerpo(msg.payload));
+      revisados++;
+      const text=cuerpo(msg.payload);
+      if(!text.trim()){ilegibles++;continue;}
+      const body=extracto(sender,text);
       if(!body||/(?:\d[ -]?){13,19}|\b(c[oó]digo|clave|OTP|PIN|CVV)\b/i.test(body))continue;
       const r=UrlFetchApp.fetch("https://casa-finanzas-six.vercel.app/api/captures",{method:"post",followRedirects:false,muteHttpExceptions:true,contentType:"text/plain; charset=UTF-8",headers:{Authorization:"Bearer "+key,"X-Quipu-Source":"gmail"},payload:body});
       if(r.getResponseCode()===422)continue;
       if(r.getResponseCode()!==204)throw Error("Quipu HTTP "+r.getResponseCode());
+      enviados++;
     }
     pageToken=list.nextPageToken;
   }while(pageToken);
-  props.setProperty("desde",String(now));
+  console.log("Correos revisados: "+revisados+" · Aceptados o repetidos: "+enviados+" · Ilegibles: "+ilegibles);
+  if(!ilegibles)props.setProperty("desde",String(now));
 }

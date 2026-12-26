@@ -93,3 +93,22 @@ it.each([
   "PIN 1234",
   "OTP 777777",
 ])("ignora avisos ajenos %s", (s) => expect(parseAlert("sms", s)).toBeNull());
+
+it("lee bytes, base64 y base64url sin relleno y recupera texto si el HTML falla", () => {
+  const text = "Café 💳";
+  const bytes = Buffer.from(text);
+  const part = (data: unknown, mimeType = "text/plain") => ({ mimeType, body: { data } });
+  const read = (payload: unknown) => runInNewContext(script + "\ncuerpo(payload)", {
+    payload,
+    console: { warn() {} },
+    Utilities: {
+      base64Decode: (s: string) => Array.from(atob(s), c => c.charCodeAt(0)),
+      newBlob: (b: number[]) => ({ getDataAsString: () => Buffer.from(b).toString("utf8") }),
+    },
+  });
+  for (const data of [Array.from(bytes), bytes.toString("base64"), bytes.toString("base64url")]) {
+    expect(read(part(data))).toBe(text);
+  }
+  expect(read({ parts: [part("!", "text/html"), part(Array.from(bytes))] })).toBe(text);
+  expect(read(part("!"))).toBe("");
+});
