@@ -45,13 +45,16 @@ function extracto(sender,text){
     const m=text.match(/cuenta [X*]+\d{4} por USD\s*([\d,.]+) el d[ií]a (\d{4}-\d\d-\d\d \d{1,2}:\d\d)/i);
     return m?"Transfer365 Cuscatlán recibida Otro por USD "+m[1]+" aplicada el "+m[2]:"";
   }
-  if(sender===senders[1]&&/transacci[oó]n exitosa/i.test(text)&&/transfer365/i.test(text)){
-    const peer=text.match(/Banco Destino\s*:\s*(.{1,80}?)\s*(?:•\s*)?Beneficiario/i);
-    const amount=text.match(/(?:Monto|Valor|Importe)(?: de la transferencia| transferido| enviado| a transferir)?\s*:\s*(?:USD\s*)?\$?\s*([\d,]+(?:\.\d{1,2})?)\b/i);
-    const when=text.match(/Fecha y hora\s*:\s*(\d\d\/\d\d\/\d{4} \d{1,2}:\d\d:\d\d)\s*([ap])\.?\s*m\.?/i);
+  if(sender===senders[1]&&/transacci[oó]n exitosa/i.test(text)&&/transfer\s*365/i.test(text)){
+    const incoming=/ha recibido un abono a su cuenta/i.test(text);
+    const peer=incoming
+      ? text.match(/Banco origen\s*:\s*(.{1,80}?)\s*(?:•\s*)?Originado por/i)
+      : text.match(/Banco Destino\s*:\s*(.{1,80}?)\s*(?:•\s*)?Beneficiario/i);
+    const amount=text.match(/(?:Monto|Valor|Importe)(?: de la transferencia| transferido| enviado| a transferir)?\s*:\s*(?:USD\s*)?\$?\s*([\d,]+(?:\.\d{1,2})?)(?=\s|$)/i);
+    const when=text.match(/Fecha y hora\s*:\s*(\d\d\/\d\d\/\d{4}) (\d{1,2}):(\d{1,2})(?::(\d{1,2}))?\s*([ap])\.?\s*m\.?/i);
     if(!peer||!amount||!when)return "";
-    const stamp=when[1]+" "+when[2].toUpperCase()+"M";
-    return "Transfer365 Cuscatlán enviada "+banco(peer[1])+" por USD "+amount[1]+" aplicada el "+stamp;
+    const stamp=when[1]+" "+[when[2],when[3],when[4]||"0"].map(x=>x.padStart(2,"0")).join(":")+" "+when[5].toUpperCase()+"M";
+    return "Transfer365 Cuscatlán "+(incoming?"recibida ":"enviada ")+banco(peer[1])+" por USD "+amount[1]+" aplicada el "+stamp;
   }
   if((sender===senders[3]||sender===senders[1])&&/transfer\s*365/i.test(text)){
     const m=text.match(/Transfer\s*365\s+(enviada|recibida)\s+(?:a|de|desde)\s+(.{1,80}?)\s+por (?:un valor de )?(?:USD|\$)\s*([\d.,]+) el d[ií]a (\d{2}\/\d{2}\/\d{4} \d{1,2}:\d\d:\d\d)\s*([ap])\.?\s*m\.?\s+fue realizada con [eé]xito/i);
@@ -71,7 +74,7 @@ function revisar(){
   if(!key||!/^[a-f0-9]{64}$/.test(key))throw Error("Configura QUIPU_KEY");
   const now=Date.now(),start=Math.max(now-86400000,Number(props.getProperty("desde")||0)-600000);
   const q="after:"+Math.floor(start/1000)+" {"+senders.map(s=>"from:"+s).join(" ")+"}";
-  let pageToken, revisados=0, enviados=0, ilegibles=0;
+  let pageToken, revisados=0, enviados=0, ilegibles=0, pendientes=0;
   do {
     const list=Gmail.Users.Messages.list("me",{q:q,maxResults:100,...(pageToken?{pageToken}: {})});
     for(const ref of list.messages||[]){
@@ -83,14 +86,15 @@ function revisar(){
       const text=cuerpo(msg.payload);
       if(!text.trim()){ilegibles++;continue;}
       const body=extracto(sender,text);
+      if(!body&&sender===senders[1]&&/transfer\s*365/i.test(text))pendientes++;
       if(!body||/(?:\d[ -]?){13,19}|\b(c[oó]digo|clave|OTP|PIN|CVV)\b/i.test(body))continue;
       const r=UrlFetchApp.fetch("https://casa-finanzas-six.vercel.app/api/captures",{method:"post",followRedirects:false,muteHttpExceptions:true,contentType:"text/plain; charset=UTF-8",headers:{Authorization:"Bearer "+key,"X-Quipu-Source":"gmail"},payload:body});
-      if(r.getResponseCode()===422)continue;
+      if(r.getResponseCode()===422){pendientes++;continue;}
       if(r.getResponseCode()!==204)throw Error("Quipu HTTP "+r.getResponseCode());
       enviados++;
     }
     pageToken=list.nextPageToken;
   }while(pageToken);
-  console.log("Correos revisados: "+revisados+" · Aceptados o repetidos: "+enviados+" · Ilegibles: "+ilegibles);
+  console.log("Correos revisados: "+revisados+" · Aceptados o repetidos: "+enviados+" · Ilegibles: "+ilegibles+" · Formatos pendientes: "+pendientes);
   if(!ilegibles)props.setProperty("desde",String(now));
 }

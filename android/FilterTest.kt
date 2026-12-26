@@ -8,5 +8,10 @@ fun main(){
     check(Filter.extract(false,"Otro",sms)==null)
     check(Filter.extract(false,"MultiMoney",sms+" OTP 123456")==null)
     check(Filter.extract(false,"7625 0003","BAC: Ha enviado Transfer365 AHORRO xxxx a Persona por USD 450.00 fue completada el 15/12/2026 09:08:42 PM")!=null)
+    val deposit="Ha recibido un abono a su CUENTA DE AHORRO por USD 28.32 el 2026-12-26 13:09. Mas inf. 22122000"
+    check(Filter.extract(false,"B.CUSCATLAN",deposit)=="Transfer365 Cuscatlán recibida Otro por USD 28.32 aplicada el 2026-12-26 13:09:00")
+    check(Filter.extract(false,"Otro",deposit)==null)
+    check(Filter.extract(false,"B.CUSCATLAN",deposit.replace("28.32","2…"))==null)
+    check(Filter.extract(false,"B.CUSCATLAN",deposit+" PIN")==null)
     println("OK")
 }

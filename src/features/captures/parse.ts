@@ -73,15 +73,17 @@ export function parseAlert(
         !/(?:aplicada|completada|has recibido un abono)/i.test(text)
       )
         return null;
-      const mail =
-        source === "gmail" &&
+      const transferNotice =
+        (source === "gmail" ||
+          (source === "sms" &&
+            before.startsWith("Transfer365 Cuscatlán recibida Otro "))) &&
         before.match(
           /^Transfer365 (MultiMoney|Cuscatlán) (enviada|recibida) (Banco Agrícola|BAC|Cuscatlán|MultiMoney|Otro) por USD /,
         );
-      if (mail) {
-        bank = mail[1];
-        if (mail[3] !== "Otro") peer_bank = mail[3];
-        kind = mail[2] === "recibida" ? "incoming" : "outgoing";
+      if (transferNotice) {
+        bank = transferNotice[1];
+        if (transferNotice[3] !== "Otro") peer_bank = transferNotice[3];
+        kind = transferNotice[2] === "recibida" ? "incoming" : "outgoing";
       } else {
         bank = /\bBAC:/i.test(text) ? "BAC" : "MultiMoney";
         if (bank === "MultiMoney" && /recibido/i.test(text)) {

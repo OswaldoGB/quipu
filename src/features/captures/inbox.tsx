@@ -134,7 +134,7 @@ function Connection({ channel }: { channel: "android" | "gmail" }) {
             . Pega el{" "}
             <a
               className="underline"
-              href="/quipu-gmail.txt"
+              href="/quipu-gmail.txt?v=transfer365-in"
               target="_blank"
               rel="noreferrer"
             >
@@ -166,7 +166,7 @@ function Connection({ channel }: { channel: "android" | "gmail" }) {
       ) : (
         <div className="space-y-2">
           <a
-            href="/quipu.apk"
+            href="/quipu.apk?v=1.1"
             download
             className="bg-primary text-primary-foreground inline-block rounded-lg px-3 py-2 font-medium"
           >

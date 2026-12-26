@@ -190,3 +190,34 @@ it("uses Cuscatlán bank time and joins the MultiMoney receipt", () => {
     ),
   ).toMatchObject({ kind: "incoming", cents: 56356, bank: "Cuscatlán" });
 });
+
+it("reconoce abonos Transfer 365 de Cuscatlán con banco origen y hora de 12 horas", () => {
+  const sample =
+    "TRANSACCIÓN EXITOSA Le informamos que ha recibido un abono a su CUENTA DE AHORRO X1234 en concepto de Transfer 365. Banco origen: B. AGRICOLA Originado por: EJEMPLO Producto Origen: X1234 Monto: USD28.32 Fecha y hora: 26/12/2026 01:09:3 PM No Referencia: 1234567890123456 Concepto: EJEMPLO";
+  expect(email(1, sample)).toMatchObject({
+    kind: "incoming",
+    bank: "Cuscatlán",
+    peer_bank: "Banco Agrícola",
+    cents: 2832,
+    occurred: "2026-12-26",
+    clock: "13:09:03",
+  });
+  expect(email(1, sample.replace("01:09:3 PM", "12:01:30 A.M."))?.clock).toBe(
+    "00:01:30",
+  );
+  expect(email(1, sample.replace("EXITOSA", "RECHAZADA"))).toBeNull();
+  expect(email(1, sample.replace("USD28.32", "USD2…"))).toBeNull();
+});
+it("recibe el extracto de Companion sin atribuirlo a MultiMoney", () => {
+  expect(
+    parseAlert(
+      "sms",
+      "Transfer365 Cuscatlán recibida Otro por USD 28.32 aplicada el 2026-12-26 13:09:00",
+    ),
+  ).toMatchObject({
+    kind: "incoming",
+    bank: "Cuscatlán",
+    clock: "13:09:00",
+    cents: 2832,
+  });
+});
