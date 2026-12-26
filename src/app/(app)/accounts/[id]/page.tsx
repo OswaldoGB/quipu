@@ -1,10 +1,11 @@
+import { BankNumber } from "@/features/accounts/components/bank-number";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TransactionDialog } from "@/features/transactions/components/transaction-dialog";
 import { getTransactionOptions } from "@/features/transactions/queries";
 import { archiveAccount } from "@/features/accounts/actions";
 import { AccountForm } from "@/features/accounts/components/account-form";
-import { getAccount } from "@/features/accounts/queries";
+import { getAccount, getBankNumbers } from "@/features/accounts/queries";
 import { randomUUID } from "node:crypto";
 import { PaymentMethodBadge } from "@/features/transactions/components/payment-method-badge";
 import { CategoryIcon } from "@/features/catalogs/components/category-icon";
@@ -60,7 +61,8 @@ export default async function AccountPage({
 }) {
   const { id } = await params;
   const { section } = await searchParams;
-  const result = await getAccount(id);
+  const [result,numbers] = await Promise.all([getAccount(id),getBankNumbers(id)]);
+  const number=numbers.get(id);
   if (!result?.account) notFound();
   const {
     account,
@@ -187,6 +189,7 @@ export default async function AccountPage({
           <h1 className="text-2xl font-semibold tracking-tight">
             {account.name}
           </h1>
+          {number&&<BankNumber value={number} name={account.name}/>}
           <p className="text-muted-foreground mt-1 text-sm">
             {account.is_archived ? "Cuenta archivada" : "Cuenta activa"}
           </p>
@@ -203,7 +206,7 @@ export default async function AccountPage({
         <section className="space-y-4">
           <h2 className="text-lg font-semibold">Editar cuenta</h2>
           <div className="bg-card rounded-2xl border p-5 sm:p-6">
-            <AccountForm account={account} />
+            <AccountForm bankNumber={number} account={account} />
           </div>
           <form action={archiveAccount} className="pt-2">
             <input type="hidden" name="id" value={account.id} />

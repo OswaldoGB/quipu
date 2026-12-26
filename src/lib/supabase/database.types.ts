@@ -85,6 +85,7 @@ type LoanPurchaseTables = {
 type CaptureKey = {owner_id:string;household_id:string;channel:"gmail"|"android";digest:string};
 type CaptureRow = import("@/features/captures/parse").Capture & {shared_card?:string|null;reviewed_by?:string|null;evidence?:Record<string,{sender?:string;clock:string;occurred:string;merchant:string;bank:string;fingerprint:string}>;transaction_id?:string|null;standalone?:boolean;owner_id:string;household_id:string;fingerprint:string;state:string;received_at:string};
 type LoanPeopleFunctions = {
+  save_bank_account:{Args:{p_data:import("./database.generated").Json;p_id?:string};Returns:string};
   capture_shares:{Args:Record<string,never>;Returns:{capture_id:string;source_id:string;member_index:number;member_name:string;purchase:string;purchased:string}[]};
   capture_share:{Args:{p_id:string;p_data:import("./database.generated").Json};Returns:string};
   capture_existing:{Args:Record<string,never>;Returns:{capture_id:string;movement:string;title:string;place:string|null;account_name:string;same_shop:boolean|null}[]};
@@ -275,6 +276,7 @@ export type Database = Omit<GeneratedDatabase, "public"> & {
       ReminderTables &
       InventoryTables &
       LoanPurchaseTables & {
+        bank_account_numbers:{Row:{account_id:string;account_number:string};Insert:{account_id:string;account_number:string};Update:{account_number?:string};Relationships:[]};
         capture_keys:{Row:CaptureKey;Insert:CaptureKey;Update:Partial<CaptureKey>;Relationships:[]};
         bank_captures:{Row:CaptureRow;Insert:Omit<CaptureRow,"id"|"state"|"received_at">;Update:never;Relationships:[]};
         loan_people: LoanPeopleTable;

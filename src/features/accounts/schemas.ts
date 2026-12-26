@@ -50,6 +50,19 @@ const lastFour = z
   .transform((value) => value || null)
   .default("");
 
+export const bankNumberSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.replace(/[\s-]/g, ""))
+  .pipe(
+    z
+      .string()
+      .regex(
+        /^$|^[0-9]{4,34}$/,
+        "Usa de 4 a 34 dígitos, con espacios o guiones opcionales.",
+      ),
+  );
+
 export const accountSchema = z
   .object({
     name: z
@@ -79,11 +92,15 @@ export const accountSchema = z
   })
   .superRefine((value, context) => {
     if (value.type !== "credit_card") return;
-    if (value.extension_last_four && value.extension_last_four === value.card_last_four)
+    if (
+      value.extension_last_four &&
+      value.extension_last_four === value.card_last_four
+    )
       context.addIssue({
         code: "custom",
         path: ["extension_last_four"],
-        message: "La extensión debe tener una terminación distinta a la titular",
+        message:
+          "La extensión debe tener una terminación distinta a la titular",
       });
     if (value.credit_limit === null || value.credit_limit <= 0)
       context.addIssue({

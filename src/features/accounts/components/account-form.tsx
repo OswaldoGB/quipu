@@ -29,12 +29,16 @@ const icons = [
 
 export function AccountForm({
   account,
+  bankNumber,
   onSuccess,
 }: {
   account?: Account;
+  bankNumber?: string;
   onSuccess?: (message: string) => void;
 }) {
   const [selectedType, setSelectedType] = useState(account?.type ?? "checking");
+  const [changeNumber, setChangeNumber] = useState(false);
+  const [number, setNumber] = useState("");
   const isCard = selectedType === "credit_card";
   const [selectedInstitution, setSelectedInstitution] = useState(
     account?.institution ?? "other",
@@ -49,7 +53,11 @@ export function AccountForm({
   const [state, action, pending] = useConfirmedAction(
     async (previous: FormState, data: FormData) => {
       const result = await saveAccount(previous, data);
-      if (result?.ok) onSuccess?.(result.ok);
+      if (result?.ok) {
+        setChangeNumber(false);
+        setNumber("");
+        onSuccess?.(result.ok);
+      }
       return result;
     },
     undefined,
@@ -95,6 +103,64 @@ export function AccountForm({
           <p className="text-destructive text-xs">{error("type")}</p>
         )}
       </div>
+      {(selectedType === "checking" || selectedType === "savings") && (
+        <div className="grid gap-1.5">
+          {bankNumber && !changeNumber ? (
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span>Número de cuenta · •••• {bankNumber.slice(-4)}</span>
+              <button
+                type="button"
+                className="text-primary py-2 font-medium"
+                onClick={() => {
+                  setNumber(bankNumber);
+                  setChangeNumber(true);
+                }}
+              >
+                Editar número
+              </button>
+            </div>
+          ) : (
+            <>
+              <label htmlFor="bank-number" className="text-sm font-medium">
+                Número de cuenta{" "}
+                <span className="text-muted-foreground font-normal">
+                  (opcional)
+                </span>
+              </label>
+              <input
+                id="bank-number"
+                name="account_number"
+                type="text"
+                autoComplete="off"
+                inputMode="numeric"
+                placeholder="Ej. 0012 3456 7890"
+                className="border-input bg-background h-11 w-full min-w-0 rounded-lg border px-3 text-sm tabular-nums"
+                value={number}
+                onChange={(e) => setNumber(e.target.value)}
+                aria-invalid={Boolean(error("account_number"))}
+              />
+              <p className="text-muted-foreground text-xs">
+                Se guardará sin espacios ni guiones.
+                {bankNumber ? " Déjalo vacío para eliminarlo." : ""}
+              </p>
+              {bankNumber && (
+                <button
+                  type="button"
+                  className="text-primary justify-self-start text-sm"
+                  onClick={() => setChangeNumber(false)}
+                >
+                  Cancelar edición del número
+                </button>
+              )}
+              {error("account_number") && (
+                <p className="text-destructive text-xs">
+                  {error("account_number")}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <div className="grid gap-1.5">
         <label htmlFor="account-balance" className="text-sm font-medium">
           {isCard ? "Deuda inicial (USD)" : "Saldo inicial (USD)"}

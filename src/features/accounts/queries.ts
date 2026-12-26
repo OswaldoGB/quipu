@@ -478,3 +478,12 @@ export async function getAccount(id: string) {
     ),
   };
 }
+
+export async function getBankNumbers(accountId?: string) {
+  const { supabase } = await requireModule("accounts","view");
+  if(accountId && !accountIdSchema.safeParse(accountId).success)return new Map<string,string>();
+  const query = supabase.from("bank_account_numbers").select("account_id,account_number");
+  const { data,error } = await (accountId ? query.eq("account_id",accountId) : query);
+  if(error) throw new Error("No se pudieron cargar los números de cuenta.");
+  return new Map(data.map(row=>[row.account_id,row.account_number]));
+}

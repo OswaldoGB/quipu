@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountSchema } from "./schemas";
+import { accountSchema, bankNumberSchema } from "./schemas";
 
 const valid = {
   name: "Cuenta principal",
@@ -73,4 +73,14 @@ describe("accountSchema", () => {
       false,
     );
   });
+});
+
+describe("bank number", () => {
+  it("preserves leading zeros and removes separators", () =>
+    expect(bankNumberSchema.parse(" 0012-34 5678 ")).toBe("0012345678"));
+  it("allows clearing", () => expect(bankNumberSchema.parse("")).toBe(""));
+  it.each(["abc123", "012", "1234.56", "1".repeat(35)])(
+    "rejects invalid input %s",
+    (value) => expect(bankNumberSchema.safeParse(value).success).toBe(false),
+  );
 });

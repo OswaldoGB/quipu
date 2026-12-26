@@ -4,7 +4,7 @@ import { confirmSaved } from "@/lib/save-confirmation";
 import { revalidatePath } from "next/cache";
 import { requireModule } from "@/features/permissions/queries";
 import type { FormState } from "@/features/auth/schemas";
-import { accountIdSchema, accountSchema } from "./schemas";
+import { accountIdSchema, accountSchema, bankNumberSchema } from "./schemas";
 
 export async function saveAccount(
   _: FormState,
@@ -31,24 +31,44 @@ export async function saveAccount(
         error: "El tipo de una cuenta no se puede cambiar. Crea otra cuenta.",
       };
   }
-  const result = id
-    ? await supabase
-        .from("accounts")
-        .update(values)
-        .eq("id", id)
-        .eq("household_id", profile.household_id)
-        .eq("is_archived", false)
-        .select("id")
-        .maybeSingle()
-    : await supabase
-        .from("accounts")
-        .insert({
+  const bank = values.type === "checking" || values.type === "savings";
+  const number = bankNumberSchema.safeParse(
+    bank ? (formData.get("account_number") ?? "") : "",
+  );
+  if (!number.success)
+    return {
+      fieldErrors: {
+        account_number: number.error.issues.map((i) => i.message),
+      },
+    };
+  const result = bank
+    ? await supabase.rpc("save_bank_account", {
+        ...(id ? { p_id: id } : {}),
+        p_data: {
           ...values,
-          household_id: profile.household_id,
-          created_by: profile.id,
-        })
-        .select("id")
-        .single();
+          ...(formData.has("account_number")
+            ? { account_number: number.data }
+            : {}),
+        },
+      })
+    : id
+      ? await supabase
+          .from("accounts")
+          .update(values)
+          .eq("id", id)
+          .eq("household_id", profile.household_id)
+          .eq("is_archived", false)
+          .select("id")
+          .maybeSingle()
+      : await supabase
+          .from("accounts")
+          .insert({
+            ...values,
+            household_id: profile.household_id,
+            created_by: profile.id,
+          })
+          .select("id")
+          .single();
   if (result.error || !result.data)
     return {
       error:

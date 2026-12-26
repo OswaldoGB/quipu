@@ -1,7 +1,8 @@
+import { BankNumber } from "@/features/accounts/components/bank-number";
 import { ExportButtons } from "@/features/exports/components/export-buttons";
 import Link from "next/link";
 import { Landmark, PiggyBank, Wallet } from "lucide-react";
-import { getAccounts } from "@/features/accounts/queries";
+import { getAccounts, getBankNumbers } from "@/features/accounts/queries";
 import { CardArtwork } from "@/features/accounts/components/card-artwork";
 
 export const metadata = { title: "Billetera" };
@@ -20,7 +21,10 @@ const typeLabel: Record<string, string> = {
 };
 
 export default async function AccountsPage() {
-  const { accounts, canEdit } = await getAccounts();
+  const [{ accounts, canEdit }, numbers] = await Promise.all([
+    getAccounts(),
+    getBankNumbers(),
+  ]);
   const active = accounts.filter((account) => !account.is_archived);
   const cards = active.filter((account) => account.type === "credit_card");
   const liquidAccounts = active.filter(
@@ -117,6 +121,7 @@ export default async function AccountsPage() {
               </div>
               <ul className="stagger grid gap-3 sm:grid-cols-2">
                 {liquidAccounts.map((account) => {
+                  const number = numbers.get(account.id);
                   const Icon =
                     account.type === "savings"
                       ? PiggyBank
@@ -124,12 +129,18 @@ export default async function AccountsPage() {
                         ? Landmark
                         : Wallet;
                   return (
-                    <li key={account.id}>
+                    <li className="relative min-w-0" key={account.id}>
                       <Link
                         href={`/accounts/${account.id}`}
                         className="bg-card focus-visible:ring-ring hover:bg-accent/40 block rounded-2xl border p-5 transition-colors focus-visible:ring-2 focus-visible:outline-none"
                       >
-                        <span className="flex items-center gap-3">
+                        <span
+                          className={
+                            number
+                              ? "flex items-center gap-3 pr-10"
+                              : "flex items-center gap-3"
+                          }
+                        >
                           <span
                             className="grid size-10 place-items-center rounded-xl"
                             style={{
@@ -145,6 +156,7 @@ export default async function AccountsPage() {
                             </span>
                             <span className="text-muted-foreground block text-xs">
                               {typeLabel[account.type]}
+                              {number && " · •••• " + number.slice(-4)}
                             </span>
                           </span>
                         </span>
@@ -152,6 +164,15 @@ export default async function AccountsPage() {
                           {money.format(account.balance)}
                         </span>
                       </Link>
+                      {number && (
+                        <div className="absolute top-5 right-4">
+                          <BankNumber
+                            compact
+                            value={number}
+                            name={account.name}
+                          />
+                        </div>
+                      )}
                     </li>
                   );
                 })}
