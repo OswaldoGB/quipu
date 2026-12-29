@@ -181,6 +181,12 @@ export async function TransactionDetail({
         <dd>{transaction.date}</dd>
         <dt>Descripción</dt>
         <dd>{transaction.description}</dd>
+        {transaction.notes?.trim() && (
+          <div className="col-span-2 min-w-0 space-y-1 rounded-lg bg-muted/50 p-3">
+            <dt className="text-muted-foreground text-xs font-medium">Notas</dt>
+            <dd className="whitespace-pre-wrap wrap-anywhere">{transaction.notes}</dd>
+          </div>
+        )}
         {result.provision && (
           <>
             <dt>Fondo de provisión</dt><dd>{result.provision.goal_name}</dd>
