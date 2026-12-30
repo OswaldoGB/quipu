@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { createClient } from "@/lib/supabase/client";
 import type { TripSnapshot } from "../schemas";
-import { TripChecklist } from "./trip-checklist";
+import { Checklist } from "@/features/todos/checklist";
 import { TripOverview } from "./trip-overview";
 import { TripDays } from "./trip-days";
 import { TripBudget } from "./trip-budget";
@@ -77,7 +77,12 @@ export function TripWorkspace({
         <TripShopping snapshot={snapshot} availableLists={availableLists} />
       </TabsContent>
       <TabsContent value="checklist" className="mt-5">
-        <TripChecklist snapshot={snapshot} />
+        <Checklist
+          trip
+          id={snapshot.project.id}
+          edit={snapshot.canEdit}
+          initial={snapshot.detail.checklist ?? []}
+        />
       </TabsContent>
     </Tabs>
   );

@@ -1,0 +1,20 @@
+begin;
+do $$ declare u uuid; p uuid; l uuid; entries jsonb; before_trip jsonb;
+begin
+ select pr.id,d.project_id,d.checklist into strict u,p,before_trip from public.profiles pr join public.trip_details d on d.household_id=pr.household_id where pr.role='admin' limit 1;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ set local role authenticated;
+ insert into public.todo_lists(name) values('QA') returning id into strict l;
+ update public.todo_lists set name='Rename' where id=l;
+ entries:=public.todo_check(l,'add',null,'Example','General','Note');
+ entries:=public.todo_check(l,'check',(entries->0->>'id')::uuid,checked=>true);
+ if entries->0->>'done'<>'true' then raise exception 'check';end if;
+ entries:=public.todo_check(l,'clear');
+ if entries<>'[]' then raise exception 'clear';end if;
+ if (select checklist from public.trip_details where project_id=p) is distinct from before_trip then raise exception 'trip changed';end if;
+ entries:=public.trip_check(p,'add',null,'Example','Home');
+ if jsonb_array_length(entries)<>jsonb_array_length(before_trip)+1 then raise exception 'trip';end if;
+ delete from public.todo_lists where id=l and name='Rename';
+ if not found then raise exception 'delete';end if;
+end $$;
+rollback;

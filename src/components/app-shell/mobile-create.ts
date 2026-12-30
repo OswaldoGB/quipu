@@ -35,6 +35,10 @@ const actions: [string, MobileCreateAction][] = [
     },
   ],
   [
+    "/todos",
+    { href: "/todos#todo-add", target: "todo-add", label: "Añadir", module: "shopping_lists" },
+  ],
+  [
     "/lists",
     { href: "/lists/new", label: "Nueva lista", module: "shopping_lists" },
   ],

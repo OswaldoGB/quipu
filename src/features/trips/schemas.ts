@@ -1,3 +1,4 @@
+import { checklistSchema } from "../todos/schema";
 import { z } from "zod";
 import { amount } from "../projects/schemas";
 import type { Enums, Json } from "../../lib/supabase/database.types";
@@ -116,19 +117,7 @@ const project = audit.extend({
 export const tripSnapshotSchema = z.object({
   project,
   detail: audit.extend({
-    checklist: z
-      .array(
-        z.object({
-          id: uuid,
-          label: z.string(),
-          section: z.string(),
-          note: z.string(),
-          done: z.boolean(),
-          removed: z.boolean().optional(),
-          original: z.boolean().optional(),
-        }),
-      )
-      .optional(),
+    checklist: checklistSchema.optional(),
     project_id: uuid,
     destination: z.string(),
     participants: z.string(),

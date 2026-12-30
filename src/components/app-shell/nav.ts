@@ -10,6 +10,7 @@ import {
   Landmark,
   LayoutDashboard,
   ListChecks,
+  ListTodo,
   Package,
   PiggyBank,
   Settings,
@@ -95,6 +96,12 @@ export const NAV: { label: string; items: NavItem[] }[] = [
         href: "/reminders",
         label: "Recordatorios",
         icon: BellRing,
+      },
+      {
+        module: "shopping_lists",
+        href: "/todos",
+        label: "Listas de pendientes",
+        icon: ListTodo,
       },
       {
         module: "shopping_lists",

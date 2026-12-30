@@ -4,13 +4,23 @@ import { useRouter } from "next/navigation";
 import { X, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import type { TripSnapshot } from "../schemas";
+import type { ChecklistEntry } from "./schema";
 
-export function TripChecklist({ snapshot }: { snapshot: TripSnapshot }) {
+export function Checklist({
+  initial,
+  edit,
+  id,
+  trip = false,
+}: {
+  initial: ChecklistEntry[];
+  edit: boolean;
+  id: string;
+  trip?: boolean;
+}) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [entries, change] = useOptimistic(
-    snapshot.detail.checklist ?? [],
+    initial,
     (rows, patch: { item: string; checked: boolean }) =>
       rows.map((r) =>
         r.id === patch.item ? { ...r, done: patch.checked } : r,
@@ -25,7 +35,7 @@ export function TripChecklist({ snapshot }: { snapshot: TripSnapshot }) {
       : choice;
   const count = visible.filter((r) => r.done).length;
   const pct = visible.length ? Math.round((count * 100) / visible.length) : 0;
-  const edit = snapshot.canEdit;
+
   function save(
     args: {
       op: string;
@@ -41,10 +51,10 @@ export function TripChecklist({ snapshot }: { snapshot: TripSnapshot }) {
       if (args.item && args.checked !== undefined)
         change({ item: args.item, checked: args.checked });
       try {
-        const { error } = await createClient().rpc("trip_check", {
-          p_project: snapshot.project.id,
-          ...args,
-        });
+        const db = createClient();
+        const { error } = trip
+          ? await db.rpc("trip_check", { p_project: id, ...args })
+          : await db.rpc("todo_check", { p_list: id, ...args });
         if (error) throw error;
         if (form) {
           form.reset();
@@ -63,16 +73,18 @@ export function TripChecklist({ snapshot }: { snapshot: TripSnapshot }) {
     "min-w-0 w-full rounded-xl border bg-background p-2.5 text-base";
   return (
     <div className="space-y-5">
-      <header className="text-center">
-        <h2 className="font-serif text-3xl font-semibold">
-          Que no se nos quede nada ✨
-        </h2>
-        <p className="text-muted-foreground mt-1 text-sm">
-          {visible.length && count === visible.length
-            ? "¡Todo listo para salir!"
-            : "Preparen juntos lo que van a llevar."}
-        </p>
-      </header>
+      {trip && (
+        <header className="text-center">
+          <h2 className="font-serif text-3xl font-semibold">
+            Que no se nos quede nada ✨
+          </h2>
+          <p className="text-muted-foreground mt-1 text-sm">
+            {visible.length && count === visible.length
+              ? "¡Todo listo para salir!"
+              : "Preparen juntos lo que van a llevar."}
+          </p>
+        </header>
+      )}
       <div className="bg-card rounded-2xl border p-4">
         <div
           className="mb-2 flex justify-between text-sm font-semibold"
@@ -95,13 +107,15 @@ export function TripChecklist({ snapshot }: { snapshot: TripSnapshot }) {
       </div>
       {edit && (
         <form
+          id="todo-add"
           className="bg-card grid gap-2 rounded-2xl border p-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
             const f = e.currentTarget;
             const data = new FormData(f);
             const label = String(data.get("label")).trim(),
-              section = selected || String(data.get("section")).trim();
+              section =
+                selected || String(data.get("section")).trim() || "General";
             if (!label || !section)
               return toast.error("Escribe el pendiente y el grupo.");
             save(
@@ -116,7 +130,9 @@ export function TripChecklist({ snapshot }: { snapshot: TripSnapshot }) {
             aria-label="Nuevo pendiente"
             required
             maxLength={100}
-            placeholder="¿Qué más hace falta?"
+            placeholder={
+              trip ? "¿Qué más hace falta?" : "¿Qué tienes pendiente?"
+            }
           />
           <div className="flex min-w-0 gap-2">
             {groups.length > 0 && (
@@ -134,12 +150,11 @@ export function TripChecklist({ snapshot }: { snapshot: TripSnapshot }) {
             )}
             {!selected && (
               <input
-                required
                 className={field}
                 maxLength={60}
                 name="section"
                 aria-label="Nombre del grupo"
-                placeholder="Ej. De casa"
+                placeholder="Grupo (opcional)"
               />
             )}
           </div>

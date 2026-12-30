@@ -2305,6 +2305,12 @@ export type Database = {
           },
         ];
       };
+      todo_lists: {
+        Row: { id: string; household_id: string; name: string; checklist: Json; updated_at: string };
+        Insert: { name: string };
+        Update: { name?: string };
+        Relationships: [];
+      };
       trip_details: {
         Row: {
           checklist: Json;
@@ -2837,6 +2843,18 @@ export type Database = {
       };
       travel_transaction_source: {
         Args: { p_transaction_id: string };
+        Returns: Json;
+      };
+      todo_check: {
+        Args: {
+          p_list: string;
+          op: string;
+          item?: string;
+          label?: string;
+          section?: string;
+          note?: string;
+          checked?: boolean;
+        };
         Returns: Json;
       };
       trip_check: {
