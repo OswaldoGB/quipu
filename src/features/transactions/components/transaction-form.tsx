@@ -91,6 +91,12 @@ export function TransactionForm({
   );
   const formRef = useRef<HTMLFormElement>(null);
   const [split, setSplit] = useState(Boolean(transaction?.split_plan));
+  const [items,setItems] = useState(()=>readPurchaseItems(transaction?.purchase_items));
+  const [partial,setPartial] = useState(false);
+  const [quantities,setQuantities] = useState<Record<string,string>>({});
+  const [purchaseAmount,setPurchaseAmount] = useState(capture?capture.cents/100:0);
+  const [portion,setPortion] = useState("");
+  const lentCents = items.length ? items.reduce((sum,i)=>sum+Math.round(Math.round(Number(quantities[i.id]||0)*1000)*i.unitCents/1000),0) : Math.round(Number(portion)*100);
   const [asLoan, setAsLoan] = useState(false);
   const [staged, setStaged] = useState(false);
   const [person, setPerson] = useState("");
@@ -255,6 +261,7 @@ export function TransactionForm({
           </label>
           <MoneyInput
             ref={amountRef}
+            onChange={(event)=>setPurchaseAmount(Number(event.target.value))}
             id="transaction-amount"
             name="amount"
             type="number"
@@ -523,7 +530,7 @@ export function TransactionForm({
               onChange={(e) => setAsLoan(e.target.checked)}
               className="accent-primary size-4"
             />
-            Prestar el 100 % de esta compra
+            Prestar esta compra
           </label>
           {staged && (
             <p className="text-muted-foreground mt-1 text-xs">
@@ -538,9 +545,33 @@ export function TransactionForm({
           )}
           {asLoan && (
             <>
-              <p className="text-muted-foreground mt-1 text-xs">
-                Aparecerá en «Me deben» por el monto completo, sin volver a
-                descontarlo de tu cuenta.
+              <div className="mt-3 flex gap-2 text-sm">
+                {[false,true].map(mode=>(
+                  <button key={String(mode)} type="button" aria-pressed={partial===mode}
+                    className="flex-1 rounded-xl border px-3 py-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                    onClick={()=>setPartial(mode)}>{mode?"Parcial":"Total (100 %)"}</button>
+                ))}
+              </div>
+              {partial && <div className="mt-3 grid gap-2 text-sm">
+                <input type="hidden" name="partial_loan" value="on"/>
+                {items.length ? <>
+                  <p>Indica las unidades prestadas. Deja en blanco las que son tuyas.</p>
+                  {items.map((item,index)=>item.unitCents>0 && (
+                    <label key={item.id} className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 wrap-anywhere">{item.name || "Ítem "+(index+1)} · {item.quantity} × {formatUSD(item.unitCents/100)}</span>
+                      <input type="number" inputMode="decimal" name={"loan_units_"+item.id} step="0.001" min="0" max={item.quantity}
+                        placeholder="0" className="w-24 shrink-0 rounded-lg border bg-background p-2"
+                        value={quantities[item.id]??""} onChange={e=>setQuantities({...quantities,[item.id]:e.target.value})}/>
+                    </label>
+                  ))}
+                </> : <label className="grid gap-1">Monto a prestar (USD)
+                  <MoneyInput name="loan_amount" type="number" required min="0.01" max={purchaseAmount||undefined} inputMode="decimal" step="0.01" className={field}
+                    value={portion} onChange={e=>setPortion(e.target.value)}/>
+                </label>}
+                <p aria-live="polite" className="text-xs font-medium">{lentCents>Math.round(purchaseAmount*100)?"El préstamo supera el monto de la compra.":"Me deben "+formatUSD(lentCents/100)+" · Mi parte "+formatUSD((Math.round(purchaseAmount*100)-lentCents)/100)}</p>
+              </div>}
+              <p className="text-muted-foreground mt-2 text-xs">
+                Se registra la compra completa y solo la parte prestada aparece en «Me deben».
               </p>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="grid min-w-0 gap-1">
@@ -663,10 +694,11 @@ export function TransactionForm({
               </label>
               <div hidden={split}>
                 <PurchaseItemsFields
-                  initial={readPurchaseItems(transaction?.purchase_items)}
+                  items={items} setItems={setItems}
                   onUseTotal={(totalCents) => {
                     if (!amountRef.current) return;
                     amountRef.current.value = (totalCents / 100).toFixed(2);
+                    setPurchaseAmount(totalCents/100);
                     toast.success("El monto del movimiento se actualizó.");
                   }}
                 />

@@ -6,6 +6,10 @@ export default {
     "Aquí registras y consultas los ingresos, gastos y transferencias del hogar, agrupados por día.",
   sections: [
     {
+      title: "Prestar una parte de una compra",
+      text: "Registra el gasto completo y activa **Prestar esta compra**. Elige **Total (100 %)** o **Parcial**. Para un préstamo parcial, escribe cuánto te deben o indica las unidades prestadas si agregaste ítems. Selecciona la persona y guarda. El gasto se descuenta una sola vez.",
+    },
+    {
       title: "Registrar un gasto o ingreso",
       steps: [
         "Toca **Nuevo movimiento**.",

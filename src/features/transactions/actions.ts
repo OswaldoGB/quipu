@@ -184,13 +184,38 @@ export async function saveTransaction(
   const asLoan = formData.get("as_loan") === "on";
   const person = z.string().uuid().safeParse(formData.get("loan_person_id"));
   const due = String(formData.get("loan_due") ?? "");
+  const partial = asLoan && formData.get("partial_loan") === "on";
+  const loanUnits: Record<string, number> = {};
+  let portionCents = 0;
   if (asLoan) {
     if (id || staged || values.type !== "expense" || !canAccess(profile.role, permissions, "loans", "edit"))
       return { error: "Solo puedes prestar una compra nueva sin programar abonos." };
     if (!person.success) return { error: "Elige a quién le prestaste el dinero." };
     if (due && (!z.string().date().safeParse(due).success || due < values.date))
       return { error: "El cobro debe ser el día de la compra o después." };
-    if (validatedItems.data.length && validatedItems.data.reduce((sum, item) => sum + purchaseTotalCents(item), 0) !== Math.round(values.amount * 100))
+    if (partial) {
+      if (validatedItems.data.length) {
+        for (const item of validatedItems.data) {
+          const raw = String(formData.get("loan_units_" + item.id) ?? "");
+          if (!raw) continue;
+          const units = Number(raw);
+          if (!/^\d+(?:\.\d{1,3})?$/.test(raw) || units > item.quantity)
+            return { error: "Revisa las unidades prestadas de " + item.name };
+          if (!units) continue;
+          const cents = Math.round(Math.round(units * 1000) * item.unitCents / 1000);
+          if (!cents) return { error: "Cada ítem prestado debe sumar al menos un centavo." };
+          portionCents += cents;
+          loanUnits[item.id] = units;
+        }
+      } else {
+        const raw = String(formData.get("loan_amount") ?? "");
+        if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) return { error: "Revisa el monto del préstamo." };
+        portionCents = Math.round(Number(raw) * 100);
+      }
+      if (portionCents < 1 || portionCents > Math.round(values.amount * 100))
+        return { error: "La parte prestada debe ser positiva y no superar la compra." };
+    }
+    if (!partial && validatedItems.data.length && validatedItems.data.reduce((sum, item) => sum + purchaseTotalCents(item), 0) !== Math.round(values.amount * 100))
       return { error: "Para prestar el 100 %, el desglose debe sumar el monto de la compra. Revisa los ítems en Más opciones." };
   }
   let split = null;
@@ -203,17 +228,18 @@ export async function saveTransaction(
     split = {...plan.data, shares:summary.shares};
   }
   const savedValues = {...values, split_plan:split};
+  const loanFields = partial ? {loan_amount: portionCents / 100, loan_units: loanUnits} : {};
   const capture=formData.get("capture_id");
   if(capture && (id||typeof capture!=="string"||!transactionIdSchema.safeParse(capture).success||!values.description.trim()))return {error:"Escribe un título para confirmar la captura."};
   const pair=formData.get("capture_pair");
   if(pair && (!capture||values.type!=="transfer"||!transactionIdSchema.safeParse(pair).success))return {error:"Revisa la transferencia."};
   const resolved=pair?await supabase.rpc("resolve_transfer_pair",{p_id:String(capture),p_incoming:String(pair),p_purchase:savedValues}):capture?await supabase.rpc("resolve_capture",{
-    p_id:String(capture),p_purchase:{...savedValues,staged_at_creation:staged},
+    p_id:String(capture),p_purchase:{...savedValues,...loanFields,staged_at_creation:staged},
     ...(asLoan&&person.success?{p_person:person.data,p_due:due||undefined}:{})
   }):null;
   const result = resolved ? {data:resolved.data?{id:resolved.data}:null,error:resolved.error} : asLoan && person.success
     ? await supabase.rpc("create_purchase_as_loan", {
-        p_purchase: values,
+        p_purchase: {...values,...loanFields},
         p_person_id: person.data,
         p_due: due || null,
       }).single()

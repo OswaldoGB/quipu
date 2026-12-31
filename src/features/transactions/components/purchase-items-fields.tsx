@@ -1,19 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { Plus, X } from "lucide-react";
 import { MoneyInput } from "@/components/ui/money-input";
 import { formatUSD } from "@/lib/format";
 import { purchaseTotalCents, type PurchaseItem } from "../purchase-items";
 
 export function PurchaseItemsFields({
-  initial,
+  items,
+  setItems,
   onUseTotal,
 }: {
-  initial: PurchaseItem[];
+  items: PurchaseItem[];
+  setItems: Dispatch<SetStateAction<PurchaseItem[]>>;
   onUseTotal: (totalCents: number) => void;
 }) {
-  const [items, setItems] = useState(initial);
   const totalCents = items.reduce(
     (sum, item) => sum + purchaseTotalCents(item),
     0,
