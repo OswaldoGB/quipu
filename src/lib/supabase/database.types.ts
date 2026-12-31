@@ -88,6 +88,8 @@ type LoanPeopleFunctions = {
   save_bank_account:{Args:{p_data:import("./database.generated").Json;p_id?:string};Returns:string};
   capture_shares:{Args:Record<string,never>;Returns:{capture_id:string;source_id:string;member_index:number;member_name:string;purchase:string;purchased:string}[]};
   capture_share:{Args:{p_id:string;p_data:import("./database.generated").Json};Returns:string};
+  deposit_loans:{Args:{p_id:string};Returns:{id:string;person:string;detail:string;issued:string;balance:number;items:{id:string;name:string;pendingCents:number}[]}[]};
+  apply_deposit:{Args:{p_id:string;p_account:string;p_parts:import("./database.generated").Json};Returns:number};
   capture_existing:{Args:Record<string,never>;Returns:{capture_id:string;movement:string;title:string;place:string|null;account_name:string;same_shop:boolean|null}[]};
   link_capture:{Args:{p_id:string;p_tx:string};Returns:undefined};
   separate_capture:{Args:{p_id:string};Returns:undefined};

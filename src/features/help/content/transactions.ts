@@ -6,6 +6,10 @@ export default {
     "Aquí registras y consultas los ingresos, gastos y transferencias del hogar, agrupados por día.",
   sections: [
     {
+      title: "Repartir un abono bancario",
+      text: "En **Por revisar**, abre el abono recibido. Elige **Ingreso** o **Abono a préstamos**. Confirma la cuenta receptora y busca a cada persona. Usa **Asignar** o escribe el importe de cada préstamo o ítem. Cuando falten $0.00, confirma el reparto. Se guarda un abono por préstamo con la fecha del depósito.",
+    },
+    {
       title: "Prestar una parte de una compra",
       text: "Registra el gasto completo y activa **Prestar esta compra**. Elige **Total (100 %)** o **Parcial**. Para un préstamo parcial, escribe cuánto te deben o indica las unidades prestadas si agregaste ítems. Selecciona la persona y guarda. El gasto se descuenta una sola vez.",
     },

@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { DepositDistribution } from "./deposit-distribution";
 import { TransactionForm } from "../transactions/components/transaction-form";
 import type { getTransactionOptions } from "../transactions/queries";
 import type { Capture } from "./parse";
@@ -214,6 +215,7 @@ export function CaptureInbox({
         ]
       : [r],
   );
+  const [mode, setMode] = useState<"income" | "loans">();
   const [current, select] = useState<Row>();
   const [settings, show] = useState(false);
   const [busy, start] = useTransition();
@@ -322,7 +324,10 @@ export function CaptureInbox({
               <button
                 key={r.id}
                 className="hover:bg-muted flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
-                onClick={() => select(r)}
+                onClick={() => {
+                  setMode(undefined);
+                  select(r);
+                }}
               >
                 <span className="min-w-0">
                   <strong className="block truncate text-sm">
@@ -518,7 +523,7 @@ export function CaptureInbox({
                   {current.kind === "purchase"
                     ? "Revisa el comercio y edita la descripción para darle un título."
                     : current.kind === "incoming"
-                      ? "Ingreso sugerido. Si moviste dinero entre tus propias cuentas, cambia el tipo a Transferencia."
+                      ? "¿Qué tipo de abono recibiste? Si es entre tus cuentas, elige Ingreso y cambia el tipo a Transferencia."
                       : current.pair
                         ? "Confirma las cuentas de origen y destino."
                         : "Si pagaste a un tercero, cambia el tipo a Gasto."}
@@ -643,15 +648,51 @@ export function CaptureInbox({
                   ))}
                 </details>
               )}
-              <TransactionForm
-                capture={{ ...current, otherId: other?.id }}
-                options={options}
-                initialAccountId={match?.id}
-                onSuccess={() => {
-                  select(undefined);
-                  router.refresh();
-                }}
-              />
+              {current.kind === "incoming" && options.loanPeople && (
+                <div
+                  className="grid grid-cols-2 gap-2"
+                  role="group"
+                  aria-label="Tipo de abono"
+                >
+                  {(["income", "loans"] as const).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={mode === key}
+                      onClick={() => setMode(key)}
+                      className="aria-pressed:bg-primary aria-pressed:text-primary-foreground rounded-xl border px-2 py-3 text-sm font-medium"
+                    >
+                      {key === "income" ? "Ingreso" : "Abono a préstamos"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {current.kind === "incoming" &&
+                options.loanPeople &&
+                mode === "loans" && (
+                  <DepositDistribution
+                    capture={current}
+                    accounts={options.accounts}
+                    initial={match?.id}
+                    onSuccess={() => {
+                      select(undefined);
+                      router.refresh();
+                    }}
+                  />
+                )}
+              {(current.kind !== "incoming" ||
+                !options.loanPeople ||
+                mode === "income") && (
+                <TransactionForm
+                  capture={{ ...current, otherId: other?.id }}
+                  options={options}
+                  initialAccountId={match?.id}
+                  onSuccess={() => {
+                    select(undefined);
+                    router.refresh();
+                  }}
+                />
+              )}
             </>
           )}
         </DialogContent>
