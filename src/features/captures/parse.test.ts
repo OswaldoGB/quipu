@@ -221,3 +221,12 @@ it("recibe el extracto de Companion sin atribuirlo a MultiMoney", () => {
     cents: 2832,
   });
 });
+
+it("unifica la tabla móvil del BAC con el SMS reducido de Companion", () => {
+  const sms=parseAlert("sms","1234: se ha realizado una compra USD 21.94 en DESP FAMILIAR SAN JACI 2026/12/31 13:50:34");
+  expect(sms).toMatchObject({bank:"BAC",cents:2194,clock:"13:50:34"});
+  const body="tarjeta adicional MASTERCARD terminada en 1234 Detalles del movimiento: Comercio Monto DESP FAMILIAR SAN JACI 21.94 Fecha y hora 2026/12/31-13:50:34 Estado Aprobada";
+  expect(email(2,body)).toEqual({...sms,source:"gmail"});
+  expect(email(2,body.replace("Aprobada","No aprobada"))).toBeNull();
+  expect(email(2,body.replace("Aprobada",""))).toBeNull();
+});

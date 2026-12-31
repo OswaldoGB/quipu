@@ -64,8 +64,14 @@ class Alerts:NotificationListenerService(){
         val n=sbn.notification
         if(n.flags and Notification.FLAG_GROUP_SUMMARY!=0)return
         val title=n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?:return
-        val body=(n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?:n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?:return
-        val filtered=Filter.extract(source=="wallet",title,body)?:return
+        val bac=source=="sms" && Filter.isBacSender(title)
+        val message=if(bac) (n.extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.lastOrNull() as? android.os.Bundle)?.getCharSequence("text") else null
+        val body=message?:n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?:n.extras.getCharSequence(Notification.EXTRA_TEXT)
+        val filtered=Filter.extract(source=="wallet",title,body?.toString().orEmpty())
+        if(filtered==null){
+            if(bac) prefs.edit().putString("last","SMS BAC · Formato no reconocido o mensaje incompleto · "+java.text.DateFormat.getDateTimeInstance(3,3).format(java.util.Date())).apply()
+            return
+        }
         val ctx=applicationContext
         worker.execute {
             if(ctx.prefs.getString("key",null)!=saved || !ctx.prefs.getBoolean(source,false))return@execute

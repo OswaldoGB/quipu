@@ -13,5 +13,12 @@ fun main(){
     check(Filter.extract(false,"Otro",deposit)==null)
     check(Filter.extract(false,"B.CUSCATLAN",deposit.replace("28.32","2…"))==null)
     check(Filter.extract(false,"B.CUSCATLAN",deposit+" PIN")==null)
+    val bac="Alertas PRF MASTERCARD Adicional 1234: se ha realizado una compra USD 21.94 en DESP FAMILIAR SAN JACI 2026/12/31 13:50:34 Inf. https://example.com"
+    val expected="1234: se ha realizado una compra USD 21.94 en DESP FAMILIAR SAN JACI 2026/12/31 13:50:34"
+    check(Filter.extract(false,"6302 2620",bac)==expected)
+    check(Filter.extract(false,"6302\u00a02620",bac)==expected)
+    check(Filter.extract(false,"\u200e+503 6302 2620",bac.replace("JACI ","JACI"))==expected)
+    check(Filter.extract(false,"6302 2620",bac+" OTP 000000")==null)
+    check(Filter.extract(false,"Otro",bac)==null)
     println("OK")
 }

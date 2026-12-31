@@ -135,7 +135,7 @@ function Connection({ channel }: { channel: "android" | "gmail" }) {
             . Pega el{" "}
             <a
               className="underline"
-              href="/quipu-gmail.txt?v=transfer365-in"
+              href="/quipu-gmail.txt?v=bac2"
               target="_blank"
               rel="noreferrer"
             >
@@ -167,11 +167,11 @@ function Connection({ channel }: { channel: "android" | "gmail" }) {
       ) : (
         <div className="space-y-2">
           <a
-            href="/quipu.apk?v=1.1"
+            href="/quipu.apk?v=1.2"
             download
             className="bg-primary text-primary-foreground inline-block rounded-lg px-3 py-2 font-medium"
           >
-            Descargar Quipu Companion · Android 9+
+            Descargar Quipu Companion 1.2 · Android 9+
           </a>
           <p>
             Instala la APK y pega la clave de Android en «Probar y vincular».
