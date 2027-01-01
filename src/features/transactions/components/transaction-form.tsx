@@ -13,6 +13,7 @@ import { formatUSD } from "@/lib/format";
 import { loadTransferBalances, saveTransaction } from "../actions";
 import { FormSelect } from "@/components/ui/form-select";
 import { CategoryIcon } from "@/features/catalogs/components/category-icon";
+import { PartialLoans } from "./partial-loans";
 import { PurchaseItemsFields } from "./purchase-items-fields";
 import { readPurchaseItems } from "../purchase-items";
 import { captureDefaults } from "@/features/captures/defaults";
@@ -93,10 +94,7 @@ export function TransactionForm({
   const [split, setSplit] = useState(Boolean(transaction?.split_plan));
   const [items,setItems] = useState(()=>readPurchaseItems(transaction?.purchase_items));
   const [partial,setPartial] = useState(false);
-  const [quantities,setQuantities] = useState<Record<string,string>>({});
   const [purchaseAmount,setPurchaseAmount] = useState(capture?capture.cents/100:0);
-  const [portion,setPortion] = useState("");
-  const lentCents = items.length ? items.reduce((sum,i)=>sum+Math.round(Math.round(Number(quantities[i.id]||0)*1000)*i.unitCents/1000),0) : Math.round(Number(portion)*100);
   const [asLoan, setAsLoan] = useState(false);
   const [staged, setStaged] = useState(false);
   const [person, setPerson] = useState("");
@@ -552,28 +550,11 @@ export function TransactionForm({
                     onClick={()=>setPartial(mode)}>{mode?"Parcial":"Total (100 %)"}</button>
                 ))}
               </div>
-              {partial && <div className="mt-3 grid gap-2 text-sm">
-                <input type="hidden" name="partial_loan" value="on"/>
-                {items.length ? <>
-                  <p>Indica las unidades prestadas. Deja en blanco las que son tuyas.</p>
-                  {items.map((item,index)=>item.unitCents>0 && (
-                    <label key={item.id} className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 wrap-anywhere">{item.name || "Ítem "+(index+1)} · {item.quantity} × {formatUSD(item.unitCents/100)}</span>
-                      <input type="number" inputMode="decimal" name={"loan_units_"+item.id} step="0.001" min="0" max={item.quantity}
-                        placeholder="0" className="w-24 shrink-0 rounded-lg border bg-background p-2"
-                        value={quantities[item.id]??""} onChange={e=>setQuantities({...quantities,[item.id]:e.target.value})}/>
-                    </label>
-                  ))}
-                </> : <label className="grid gap-1">Monto a prestar (USD)
-                  <MoneyInput name="loan_amount" type="number" required min="0.01" max={purchaseAmount||undefined} inputMode="decimal" step="0.01" className={field}
-                    value={portion} onChange={e=>setPortion(e.target.value)}/>
-                </label>}
-                <p aria-live="polite" className="text-xs font-medium">{lentCents>Math.round(purchaseAmount*100)?"El préstamo supera el monto de la compra.":"Me deben "+formatUSD(lentCents/100)+" · Mi parte "+formatUSD((Math.round(purchaseAmount*100)-lentCents)/100)}</p>
-              </div>}
+              {partial && <PartialLoans people={options.loanPeople} items={items} amount={purchaseAmount} initialPerson={person} />}
               <p className="text-muted-foreground mt-2 text-xs">
                 Se registra la compra completa y solo la parte prestada aparece en «Me deben».
               </p>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {!partial && (<div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="grid min-w-0 gap-1">
                   <label htmlFor="loan-person" className="text-sm">
                     ¿Quién te debe?
@@ -598,7 +579,7 @@ export function TransactionForm({
                     className={field + " min-w-0"}
                   />
                 </label>
-              </div>
+              </div>)}
             </>
           )}
         </div>
@@ -729,7 +710,7 @@ export function TransactionForm({
         </p>
       )}
       <button
-        disabled={pending || (asLoan && !person)}
+        disabled={pending || (asLoan && !partial && !person)}
         className="bg-primary text-primary-foreground h-11 rounded-lg px-4 text-sm font-medium disabled:opacity-50"
       >
         {pending
@@ -737,7 +718,7 @@ export function TransactionForm({
           : transaction
             ? "Guardar cambios"
             : asLoan
-              ? "Guardar compra y préstamo"
+              ? partial ? "Guardar compra y reparto" : "Guardar compra y préstamo"
               : "Guardar movimiento"}
       </button>
     </form>

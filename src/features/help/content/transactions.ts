@@ -11,7 +11,7 @@ export default {
     },
     {
       title: "Prestar una parte de una compra",
-      text: "Registra el gasto completo y activa **Prestar esta compra**. Elige **Total (100 %)** o **Parcial**. Para un préstamo parcial, escribe cuánto te deben o indica las unidades prestadas si agregaste ítems. Selecciona la persona y guarda. El gasto se descuenta una sola vez.",
+      text: "Registra el gasto completo y activa **Prestar esta compra**. Elige **Total (100 %)** o **Parcial**. Para un préstamo parcial, escribe cuánto te deben o indica las unidades prestadas si agregaste ítems. Elige la persona y usa **Añadir persona** para repartir la compra entre varias. Puedes indicar una fecha de cobro distinta para cada una. Revisa **Mi parte** antes de guardar. El gasto se descuenta una sola vez.",
     },
     {
       title: "Registrar un gasto o ingreso",

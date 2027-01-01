@@ -185,8 +185,7 @@ export async function saveTransaction(
   const person = z.string().uuid().safeParse(formData.get("loan_person_id"));
   const due = String(formData.get("loan_due") ?? "");
   const partial = asLoan && formData.get("partial_loan") === "on";
-  const loanUnits: Record<string, number> = {};
-  let portionCents = 0;
+  const parts: {person_id:string; due:string|null; loan_amount:number; loan_units:Record<string,number>}[] = [];
   if (asLoan) {
     if (id || staged || values.type !== "expense" || !canAccess(profile.role, permissions, "loans", "edit"))
       return { error: "Solo puedes prestar una compra nueva sin programar abonos." };
@@ -194,26 +193,49 @@ export async function saveTransaction(
     if (due && (!z.string().date().safeParse(due).success || due < values.date))
       return { error: "El cobro debe ser el día de la compra o después." };
     if (partial) {
-      if (validatedItems.data.length) {
-        for (const item of validatedItems.data) {
-          const raw = String(formData.get("loan_units_" + item.id) ?? "");
-          if (!raw) continue;
-          const units = Number(raw);
-          if (!/^\d+(?:\.\d{1,3})?$/.test(raw) || units > item.quantity)
-            return { error: "Revisa las unidades prestadas de " + item.name };
-          if (!units) continue;
-          const cents = Math.round(Math.round(units * 1000) * item.unitCents / 1000);
-          if (!cents) return { error: "Cada ítem prestado debe sumar al menos un centavo." };
-          portionCents += cents;
-          loanUnits[item.id] = units;
+      const people = formData.getAll("loan_person_id");
+      const dates = formData.getAll("loan_due");
+      if (people.length > 100 || new Set(people).size !== people.length)
+        return { error: "Elige personas distintas para cada parte." };
+      const used: Record<string, number> = {};
+      let total = 0;
+      for (const [index, borrower] of people.entries()) {
+        const who = z.string().uuid().safeParse(borrower);
+        if (!who.success) return { error: "Elige una persona para cada parte." };
+        const date = String(dates[index] ?? "");
+        if (date && (!z.string().date().safeParse(date).success || date < values.date))
+          return { error: "El cobro debe ser el día de la compra o después." };
+        const prefix = index ? index + "_" : "";
+        const loanUnits: Record<string, number> = {};
+        let portionCents = 0;
+        if (validatedItems.data.length) {
+          for (const item of validatedItems.data) {
+            const raw = String(formData.get(prefix + "loan_units_" + item.id) ?? "");
+            if (!raw) continue;
+            const units = Number(raw);
+            if (!/^\d+(?:\.\d{1,3})?$/.test(raw) || units > item.quantity)
+              return { error: "Revisa las unidades prestadas de " + item.name };
+            if (!units) continue;
+            used[item.id] = (used[item.id] ?? 0) + Math.round(units * 1000);
+            if (used[item.id] > item.quantity * 1000)
+              return { error: "Repartiste más unidades de las disponibles de " + item.name };
+            const cents = Math.round(Math.round(units * 1000) * item.unitCents / 1000);
+            if (!cents) return { error: "Cada ítem prestado debe sumar al menos un centavo." };
+            portionCents += cents;
+            loanUnits[item.id] = units;
+          }
+        } else {
+          const raw = String(formData.get(prefix + "loan_amount") ?? "");
+          if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) return { error: "Revisa el monto del préstamo." };
+          portionCents = Math.round(Number(raw) * 100);
         }
-      } else {
-        const raw = String(formData.get("loan_amount") ?? "");
-        if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) return { error: "Revisa el monto del préstamo." };
-        portionCents = Math.round(Number(raw) * 100);
+        if (portionCents < 1 || portionCents > Math.round(values.amount * 100))
+          return { error: "La parte prestada debe ser positiva y no superar la compra." };
+        total += portionCents;
+        if (total > Math.round(values.amount * 100))
+          return { error: "La suma de los préstamos supera la compra." };
+        parts.push({person_id:who.data, due:date || null, loan_amount:portionCents/100, loan_units:loanUnits});
       }
-      if (portionCents < 1 || portionCents > Math.round(values.amount * 100))
-        return { error: "La parte prestada debe ser positiva y no superar la compra." };
     }
     if (!partial && validatedItems.data.length && validatedItems.data.reduce((sum, item) => sum + purchaseTotalCents(item), 0) !== Math.round(values.amount * 100))
       return { error: "Para prestar el 100 %, el desglose debe sumar el monto de la compra. Revisa los ítems en Más opciones." };
@@ -228,7 +250,7 @@ export async function saveTransaction(
     split = {...plan.data, shares:summary.shares};
   }
   const savedValues = {...values, split_plan:split};
-  const loanFields = partial ? {loan_amount: portionCents / 100, loan_units: loanUnits} : {};
+  const loanFields = partial ? {loan_parts: parts} : {};
   const capture=formData.get("capture_id");
   if(capture && (id||typeof capture!=="string"||!transactionIdSchema.safeParse(capture).success||!values.description.trim()))return {error:"Escribe un título para confirmar la captura."};
   const pair=formData.get("capture_pair");
@@ -278,7 +300,7 @@ export async function saveTransaction(
   revalidatePath("/dashboard");
   revalidatePath("/projects");
   return {
-    ok: asLoan ? "Compra y préstamo registrados." : id ? "Movimiento actualizado." : "Movimiento creado.",
+    ok: parts.length > 1 ? "Compra y préstamos registrados." : asLoan ? "Compra y préstamo registrados." : id ? "Movimiento actualizado." : "Movimiento creado.",
     transactionId: result.data.id,
   };
 }
